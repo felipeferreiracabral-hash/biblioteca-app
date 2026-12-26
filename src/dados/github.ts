@@ -1,3 +1,4 @@
+import { livroParaConsulta } from '../dominio/leitura.ts'
 import type { Base, Livro } from '../dominio/livro.ts'
 import type { Acesso } from './banco.ts'
 
@@ -71,7 +72,7 @@ function lerBase(texto: string): Livro[] {
     throw new ErroDeAcesso('base', 'O arquivo livros.json não está no formato esperado.')
   const ruim = base.livros.findIndex((l) => !l || typeof l.id !== 'string' || typeof l.titulo !== 'string')
   if (ruim >= 0) throw new ErroDeAcesso('base', `O livro número ${ruim + 1} de livros.json está sem id ou título.`)
-  return base.livros
+  return base.livros.map((l) => livroParaConsulta({ ...l }))
 }
 
 export interface BaseBaixada {

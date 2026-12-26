@@ -26,23 +26,32 @@ async function naFila<T>(tarefa: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Baixa e guarda no aparelho. Devolve `undefined` se não conseguiu. */
+async function baixar(caminho: string, sinal: AbortSignal): Promise<Blob | undefined> {
+  const acesso = acessoAtual()
+  if (!acesso) return undefined
+  try {
+    const imagem = await naFila(() => baixarCapa(acesso, caminho, sinal))
+    if (sinal.aborted) return undefined
+    if (!imagem) {
+      inexistentes.add(caminho)
+      return undefined
+    }
+    await gravar('capas', caminho, { imagem, baixadaEm: Date.now() }).catch(() => undefined)
+    return imagem
+  } catch {
+    // Sem internet ou chave vencida: fica a capa guardada ou o marcador.
+    return undefined
+  }
+}
+
 async function carregar(caminho: string): Promise<string | undefined> {
   const sinal = sinalDaSessao()
   const guardada = await ler('capas', caminho).catch(() => undefined)
-  let imagem = guardada?.imagem
-  const acesso = acessoAtual()
-  if (acesso && (!guardada || Date.now() - guardada.baixadaEm > VALIDADE)) {
-    try {
-      const nova = await naFila(() => baixarCapa(acesso, caminho, sinal))
-      if (sinal.aborted) return undefined
-      if (nova) {
-        imagem = nova
-        await gravar('capas', caminho, { imagem: nova, baixadaEm: Date.now() }).catch(() => undefined)
-      } else if (!imagem) inexistentes.add(caminho)
-    } catch {
-      // Sem internet ou chave vencida: fica a capa guardada ou o marcador.
-    }
-  }
+  if (sinal.aborted) return undefined
+  // A capa guardada aparece na hora. Se for antiga, a nova vale na próxima abertura.
+  if (guardada && Date.now() - guardada.baixadaEm > VALIDADE) void baixar(caminho, sinal)
+  const imagem = guardada?.imagem ?? (await baixar(caminho, sinal))
   if (sinal.aborted || !imagem) return undefined
   const endereco = URL.createObjectURL(imagem)
   enderecos.set(caminho, endereco)

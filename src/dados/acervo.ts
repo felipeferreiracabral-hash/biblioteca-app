@@ -26,6 +26,10 @@ let copia: CopiaLocal | undefined
 /** Cancela downloads em andamento ao esquecer o aparelho ou trocar a chave. */
 let sessao = new AbortController()
 let emAndamento: Promise<void> | undefined
+/** Troca de chave em andamento. Esquecer o aparelho também a cancela. */
+let conexao: { controle: AbortController; termino: Promise<void> } | undefined
+/** Avisa as outras abas abertas de que o aparelho foi esquecido. */
+let canal: BroadcastChannel | undefined
 let ultimaTentativa = 0
 const ouvintes = new Set<() => void>()
 
@@ -64,7 +68,14 @@ export async function iniciar(): Promise<void> {
     mudar({ fase: 'sem-acesso' })
     return
   }
-  mudar({ fase: 'pronto', dono: acesso.dono, ...(copia ? camposDaCopia(copia) : {}) })
+  let campos: Partial<Estado> = {}
+  try {
+    if (copia) campos = camposDaCopia(copia)
+  } catch {
+    // Cópia ilegível: baixa tudo de novo em vez de deixar a tela em branco.
+    copia = undefined
+  }
+  mudar({ fase: 'pronto', dono: acesso.dono, ...campos })
   await sincronizar()
 }
 
@@ -98,8 +109,10 @@ async function executar(): Promise<void> {
 async function guardar(nova: BaseBaixada | null): Promise<void> {
   const conferidaEm = Date.now()
   if (nova) {
-    copia = { ...nova, conferidaEm }
-    mudar(camposDaCopia(copia))
+    const candidata = { ...nova, conferidaEm }
+    const campos = camposDaCopia(candidata)
+    copia = candidata
+    mudar(campos)
   } else if (copia) {
     copia = { ...copia, conferidaEm }
     mudar({ conferidaEm })
@@ -109,9 +122,22 @@ async function guardar(nova: BaseBaixada | null): Promise<void> {
 }
 
 /** Testa a chave baixando os livros. Só guarda no aparelho se funcionar. */
-export async function conectar(novo: Acesso): Promise<void> {
+export function conectar(novo: Acesso): Promise<void> {
+  conexao?.controle.abort()
+  const anterior = conexao?.termino
+  const controle = new AbortController()
+  const resultado = (async () => {
+    await anterior
+    await executarConexao(novo, controle.signal)
+  })()
+  conexao = { controle, termino: resultado.catch(() => undefined) }
+  return resultado
+}
+
+async function executarConexao(novo: Acesso, sinal: AbortSignal): Promise<void> {
   const mesmoDono = acesso?.dono.toLowerCase() === novo.dono.toLowerCase()
-  const nova = await baixarBase(novo, mesmoDono ? copia : undefined)
+  const nova = await baixarBase(novo, mesmoDono ? copia : undefined, sinal)
+  sinal.throwIfAborted()
   sessao.abort()
   await emAndamento
   sessao = new AbortController()
@@ -119,16 +145,20 @@ export async function conectar(novo: Acesso): Promise<void> {
     esquecerCapas()
     await apagarCapas().catch(() => undefined)
   }
+  sinal.throwIfAborted()
   acesso = novo
   await guardar(nova)
+  sinal.throwIfAborted()
   await gravar('geral', 'acesso', novo).catch(() => {
     throw new ErroDeAcesso('servidor', 'O navegador não deixou guardar a chave. Saia da navegação anônima e tente de novo.')
   })
+  sinal.throwIfAborted()
   void navigator.storage?.persist?.().catch(() => undefined)
   mudar({ fase: 'pronto', dono: novo.dono, sincronizando: false, erro: undefined })
 }
 
 function zerar() {
+  conexao?.controle.abort()
   sessao.abort()
   sessao = new AbortController()
   acesso = undefined
@@ -141,7 +171,9 @@ function zerar() {
 /** Apaga a chave, os livros e as capas deste aparelho. Nada muda no GitHub. */
 export async function esquecerAparelho(): Promise<void> {
   sessao.abort()
-  await emAndamento
+  conexao?.controle.abort()
+  // Espera quem já estava gravando, para apagar por último.
+  await Promise.all([emAndamento, conexao?.termino])
   try {
     await apagarTudo()
   } catch (erro) {
@@ -149,11 +181,14 @@ export async function esquecerAparelho(): Promise<void> {
     mudar({ sincronizando: false })
     throw erro
   }
+  canal?.postMessage('esquecer')
   zerar()
 }
 
 /** Procura novidades ao voltar para o aplicativo e quando a internet volta. */
 export function acompanharAparelho(): void {
+  canal = new BroadcastChannel('biblioteca-pessoal')
+  canal.onmessage = zerar
   addEventListener('online', () => void sincronizar())
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - ultimaTentativa > INTERVALO) void sincronizar()

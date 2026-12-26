@@ -86,6 +86,25 @@ describe('leitura da base', () => {
     }
   })
 
+  it('reconhece o limite de pedidos na resposta 403', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 403, headers: { 'X-RateLimit-Remaining': '0' } }))
+    await expect(baixarBase(ACESSO)).rejects.toMatchObject({ tipo: 'limite' })
+  })
+
+  it('conserta ou ignora campo com tipo errado sem perder o livro', async () => {
+    const estranho = {
+      id: '9', titulo: 'Ponte', isbn: 9780000000002, ano: '1999', paginas: 'muitas', autores: 'Ana Exemplo',
+      revisar: 'conferir', assuntos: [null, 'Mar'], editora: null, fontes: { ano: 1, isbn: 'x' }, pesquisa: 'pendente', novo: { a: 1 },
+    }
+    github!.texto = JSON.stringify({ versao: 1, livros: [estranho] })
+    expect((await baixarBase(ACESSO))!.livros).toEqual([
+      {
+        id: '9', titulo: 'Ponte', isbn: '9780000000002', ano: 1999, autores: ['Ana Exemplo'],
+        revisar: ['conferir'], assuntos: ['Mar'], fontes: { isbn: 'x' }, status: 'nao-lido', novo: { a: 1 },
+      },
+    ])
+  })
+
   it('só aceita usuário e caminho de capa com formato esperado', async () => {
     expect(donoValido('pessoa-1')).toBe(true)
     expect(donoValido('../outro')).toBe(false)
@@ -142,6 +161,41 @@ describe('cópia no aparelho', () => {
     expect(await ler('capas', 'capas/1.jpg')).toBeUndefined()
     expect(lerEstado()).toMatchObject({ fase: 'sem-acesso', dono: '' })
     expect(lerEstado().indice).toHaveLength(0)
+  })
+
+  it('esquecer cancela uma troca de chave em andamento', async () => {
+    await conectar(ACESSO)
+    let soltar = () => {}
+    const espera = new Promise<void>((r) => (soltar = r))
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      await espera
+      return responder(url, init)
+    })
+    const troca = conectar({ ...ACESSO, chave: 'github_pat_nova' }).catch(() => 'cancelada')
+    const apagar = esquecerAparelho()
+    soltar()
+    await apagar
+    expect(await troca).toBe('cancelada')
+    expect(await ler('geral', 'acesso')).toBeUndefined()
+    expect(await ler('geral', 'copia')).toBeUndefined()
+    expect(lerEstado().fase).toBe('sem-acesso')
+  })
+
+  it('trocar de usuário apaga as capas do anterior', async () => {
+    await conectar(ACESSO)
+    await gravar('capas', 'capas/1.jpg', { imagem: new Blob(['x']), baixadaEm: 1 })
+    await conectar({ ...ACESSO, chave: 'github_pat_nova' })
+    expect(await ler('capas', 'capas/1.jpg')).toBeDefined()
+    await conectar({ ...ACESSO, dono: 'outra-pessoa' })
+    expect(await ler('capas', 'capas/1.jpg')).toBeUndefined()
+  })
+
+  it('abre e se recupera mesmo com a cópia do aparelho ilegível', async () => {
+    await conectar(ACESSO)
+    await gravar('geral', 'copia', { livros: [{ id: '1' }] as never, sha: 'velho', conferidaEm: 1 })
+    await iniciar()
+    expect(lerEstado()).toMatchObject({ fase: 'pronto', erro: undefined })
+    expect(lerEstado().indice).toHaveLength(4)
   })
 
   it('não regrava os livros se outra aba esqueceu o aparelho', async () => {
