@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# O acervo é privado e fica em outro repositório.
+*.csv
+livros.json
+equivalencias.json
+relatorio-importacao.md

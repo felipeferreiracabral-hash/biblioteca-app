@@ -6,11 +6,12 @@ Aplicativo web para consultar, filtrar e cadastrar os livros de uma biblioteca p
 
 1. Buscar nos livros que a pessoa tem.
 2. Filtrar e ordenar o acervo.
-3. Cadastrar e editar livros, gravando na base.
-4. Funcionar no celular, instalado na tela inicial.
-5. Viver inteiro no GitHub, sem servidor próprio e sem custo mensal.
+3. Cadastrar um livro com título, editora, páginas, ISBN e foto da capa. O Claude pesquisa e completa o resto.
+4. Editar livros, gravando na base.
+5. Funcionar no celular, instalado na tela inicial.
+6. Viver inteiro no GitHub, sem servidor próprio.
 
-**Regra fixa:** o aplicativo não chama nenhuma IA. Busca e filtros são código comum rodando no aparelho sobre a base já baixada. Não adicione SDK, chave ou chamada a modelo de linguagem.
+**Regra fixa:** o aplicativo em si não chama nenhuma IA. Busca e filtros são código comum rodando no aparelho sobre a base já baixada, sem gastar tokens. O Claude só trabalha fora do aplicativo, no repositório `biblioteca-dados`, para completar dados de livros. Não adicione SDK, chave ou chamada a modelo de linguagem ao aplicativo.
 
 ## Arquitetura
 
@@ -19,7 +20,7 @@ São dois repositórios, porque o GitHub Pages no plano gratuito só publica a p
 | Repositório | Visibilidade | Conteúdo |
 |---|---|---|
 | `biblioteca-app` | público | código, testes, este arquivo, publicação no GitHub Pages |
-| `biblioteca-dados` | privado | `livros.json` (a base) e `original/` (CSV exportado do Bookshelf) |
+| `biblioteca-dados` | privado | `livros.json` (a base), `capas/`, vocabulário de assuntos e as skills e agentes que completam os dados |
 
 Fluxo:
 
@@ -27,6 +28,10 @@ Fluxo:
 2. O aplicativo baixa `livros.json` do repositório privado pela API do GitHub, usando a chave de acesso guardada no aparelho.
 3. Guarda uma cópia local (IndexedDB). Busca e filtros usam só essa cópia, e por isso funcionam sem internet.
 4. Ao cadastrar ou editar, grava um commit em `biblioteca-dados`. O histórico do Git serve de backup.
+5. Livro novo entra na base na hora, com `pesquisa: { "estado": "pendente" }`, e o aplicativo abre uma issue `Completar: <título>` em `biblioteca-dados`.
+6. A issue aciona uma tarefa do Claude Code na nuvem, que roda `/completar-livros novos`, grava o que achou em `livros.json` e fecha a issue. O aplicativo mostra os dados na atualização seguinte.
+
+A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. Ela também roda uma vez por dia, para o caso de a issue falhar. A configuração está em `docs/tarefa-do-claude.md`. Esse recurso está em prévia e pode mudar: o cadastro nunca pode depender dele para salvar.
 
 **Nunca coloque no repositório público:** o CSV, o `livros.json`, trechos reais do acervo, a chave de acesso ou o nome da pessoa. Os testes usam livros fictícios.
 
@@ -39,10 +44,10 @@ Fluxo:
 
 ### Chave de acesso do GitHub
 
-- Personal access token do tipo *fine-grained*, restrito ao repositório `biblioteca-dados`, com a permissão **Contents: Read and write** e nenhuma outra além da obrigatória Metadata.
+- Personal access token do tipo *fine-grained*, restrito ao repositório `biblioteca-dados`, com as permissões **Contents: Read and write** e **Issues: Read and write**, e nenhuma outra além da obrigatória Metadata.
 - É digitada uma vez na tela de configuração do aplicativo, junto com o usuário do GitHub, e fica só no aparelho. Nunca vai para código, log, URL ou GitHub Actions.
 - A chave expira. Em erro 401, mostre como renová-la e mantenha a consulta offline funcionando.
-- Todos os sites em `<usuario>.github.io` compartilham o mesmo armazenamento do navegador. Não carregue scripts de terceiros e defina uma Content-Security-Policy que limite `connect-src` às APIs usadas.
+- Todos os sites em `<usuario>.github.io` compartilham o mesmo armazenamento do navegador. Não carregue scripts de terceiros e defina uma Content-Security-Policy que limite `connect-src` a `https://api.github.com`.
 - Ofereça o botão "Esquecer este aparelho", que apaga a chave e a cópia local.
 
 ### Leitura e gravação pela API do GitHub
@@ -53,6 +58,10 @@ Fluxo:
 - **Conflito (409):** releia a base, reaplique somente a operação pendente e tente de novo. Nunca sobrescreva a versão remota com a cópia local inteira.
 - **Acentos:** converta para bytes UTF-8 com `TextEncoder` antes do Base64. `btoa` direto falha ou corrompe caracteres.
 - **Sem internet:** guarde a operação em uma fila local, mostre "pendente de envio" e envie quando a conexão voltar. Só mostre "salvo" depois da confirmação do GitHub.
+- **Capas:** ficam em arquivos separados. Baixe sob demanda pela mesma API, guarde no IndexedDB e mostre um marcador com as iniciais quando não houver capa. Não baixe todas de uma vez.
+- **Livro novo com foto:** envie primeiro a imagem e depois o `livros.json`. Se a segunda gravação falhar, a operação continua na fila.
+- **Issue:** crie depois do commit. Se falhar, não mostre erro de cadastro: a execução diária encontra o livro.
+- Ao editar, preserve campos que o aplicativo não conhece.
 - Mensagens de commit: `Adiciona: <título>`, `Edita: <título>`, `Remove: <título>`.
 
 ## Base de dados
@@ -80,7 +89,19 @@ Fluxo:
 | `exemplares` | número | `Number of copies` |
 | `descricao` | texto | `Description` |
 | `adicionadoEm` | data ISO | `Date added` |
-| `revisar` | lista de textos | dúvidas encontradas na importação |
+| `revisar` | lista de textos | dúvidas da importação e da pesquisa, para a pessoa conferir |
+
+Estes campos não vêm do CSV:
+
+| Campo | Tipo | Quem preenche |
+|---|---|---|
+| `capa` | caminho, como `capas/<id>.jpg` | foto da pessoa ou pesquisa |
+| `tituloOriginal`, `idiomaOriginal`, `anoOriginal` | texto, código, número | pesquisa |
+| `genero` | um termo de `vocabulario.json` | pesquisa |
+| `assuntos` | até 3 termos de `vocabulario.json` | pesquisa |
+| `cdd` | classe da CDD sugerida pelo assunto | pesquisa |
+| `fontes` | campo e endereço de onde veio | pesquisa |
+| `pesquisa` | `estado` (`pendente` ou `concluida`), `data`, `naoEncontrados` | aplicativo e pesquisa |
 
 As demais colunas estão vazias ou têm o mesmo valor em todas as linhas. Exceções: `Narrators` tem 1 valor, `Edition` tem 2 e `Pages Read` tem 118 acima de zero, todas em livros lidos. Elas continuam no CSV original.
 
@@ -88,7 +109,7 @@ As demais colunas estão vazias ou têm o mesmo valor em todas as linhas. Exceç
 
 ### Importação do CSV
 
-Crie um script em `scripts/` que receba os caminhos de entrada e saída. O arquivo é UTF-8, separado por vírgula, com aspas e quebras de texto dentro de campos: use um leitor de CSV de verdade.
+Feita por `npm run importar -- <arquivo.csv> <pasta de biblioteca-dados>`. O script só acrescenta livros novos, comparando id e ISBN, e nunca altera os que já estão na base. Planilhas novas entram pela skill `/importar-planilha` de `biblioteca-dados`.
 
 Números do CSV exportado em 16/11/2026, para conferir a importação (se houver um CSV mais novo, recalcule):
 
@@ -101,16 +122,18 @@ Números do CSV exportado em 16/11/2026, para conferir a importação (se houver
 | Com descrição | 460 |
 | Sem editora / páginas / ano | 38 / 92 / 89 |
 | Sem idioma / formato | 38 / 201 |
-| Sem categoria | 377 |
+| Sem categoria | 377 no CSV, 400 na base, depois de descartar categorias inúteis |
 
-Problemas conhecidos:
+Limpezas aplicadas:
 
 - **Idioma:** `pt`, `pt-br`, `br`, `pt br`, `Português` e `Português ` viram `pt` (516 livros). `en` são 59, `fr` 2 e `la` 2. `pt - grg` (2) parece ser edição bilíngue português e grego: use `["pt", "grc"]` e marque `revisar`.
 - **Autor:** 11 livros estão sem autor ou com `_`. Há também `Unknown`, `Desconhecido`, valores quebrados (`34`, `Karl`) e grafias diferentes da mesma pessoa.
-- **Editora:** a mesma editora aparece com grafias diferentes, como `Record`, `RECORD` e `Editora Record`. Unifique só o que for inequívoco, com uma tabela de equivalências, e liste os casos duvidosos. Essa tabela fica em `biblioteca-dados`.
+- **Editora e autor:** grafias diferentes do mesmo nome, como `Record`, `RECORD` e `Editora Record`, foram unificadas quando era inequívoco. A tabela é `equivalencias.json`, em `biblioteca-dados`.
 - **Ano:** 333 datas terminam em `-01-01`, ou seja, só o ano é informativo.
 - **Categoria:** é pouco confiável. Mistura português e inglês e tem lixo, como `Arborist Merchandising Root`, `Subjects`, `Categories` e valores começados por `nyt:`. Descarte o lixo e mantenha o resto.
 - **Descrição:** 70 têm exatamente 1.500 caracteres e provavelmente foram cortadas na exportação.
+- **Título:** o sufixo de loja "(Em Portugues do Brasil)" foi removido. Títulos que parecem anúncio foram marcados em `revisar`.
+- **Aspas e travessões** exportados como caracteres de controle foram corrigidos.
 - **Títulos repetidos** são edições diferentes, com ISBNs diferentes. Não junte.
 
 O script gera um relatório com o que foi normalizado e o que ficou para revisão.
@@ -120,10 +143,11 @@ O script gera um relatório com o que foi normalizado e o que ficou para revisã
 ### 1. Acervo (inicial)
 
 - Campo de busca fixo no topo, com resultado a cada letra digitada.
-- Busca em título, subtítulo, autores, tradutores, editora, série, categorias, etiquetas e ISBN. A descrição entra só se a pessoa ligar essa opção.
+- Busca em título, subtítulo, autores, tradutores, editora, série, assuntos, categorias, etiquetas, título original e ISBN. A descrição entra só se a pessoa ligar essa opção.
 - Ignora acentos e maiúsculas (`dostoievski` encontra `Dostoiévski`). Várias palavras: todas precisam aparecer, em qualquer campo e ordem.
 - Relevância: título, depois autor, depois os demais campos.
-- Filtros combináveis: status, autor, editora, idioma, categoria, etiqueta, formato, faixa de ano, faixa de páginas, nota e "dados incompletos".
+- Filtros combináveis: gênero, assunto, status, autor, tradutor, editora, idioma do texto, idioma original, etiqueta, formato, faixa de ano, faixa de páginas, nota, com ou sem capa, "para conferir" (`revisar`) e "dados incompletos". Mostre gênero, assunto, status e autor primeiro, e os demais em "Mais filtros".
+- `categorias` veio suja do Bookshelf. Entra na busca, mas o filtro principal é `assuntos`.
 - Dentro de um filtro as opções somam (OU); entre filtros diferentes restringem (E). Cada opção mostra a quantidade de livros.
 - Mostre o total de resultados, os filtros ativos com botão de remover e "Limpar tudo".
 - Ordenação: relevância, título, autor, ano, páginas e data de inclusão.
@@ -131,7 +155,7 @@ O script gera um relatório com o que foi normalizado e o que ficou para revisã
 
 ### 2. Livro
 
-Todos os dados preenchidos, mudança rápida de status e nota, botões de editar e excluir. Excluir pede confirmação.
+Capa, todos os dados preenchidos, a fonte de cada dado pesquisado, as dúvidas em `revisar` com botão "Conferido", mudança rápida de status e nota, botões de editar e excluir. Excluir pede confirmação.
 
 ### 3. Cadastrar e editar
 
@@ -139,10 +163,11 @@ Todos os dados preenchidos, mudança rápida de status e nota, botões de editar
 - Campo de ISBN com validação do dígito verificador. Converta ISBN-10 em ISBN-13.
 - Avise se o ISBN já existe ou se há título e autor iguais, e permita salvar mesmo assim, pois pode ser outra edição ou exemplar.
 - Autocompletar autor, editora, categoria e etiqueta com valores já usados, para evitar novas grafias.
-- "Buscar dados pelo ISBN" consulta catálogos públicos e **preenche uma prévia para conferência**. Nada é salvo sem a pessoa confirmar. Se não encontrar, o cadastro manual continua.
-  - Open Library: `https://openlibrary.org/isbn/{isbn}.json` traz a edição exata. A Search API pode misturar dados de várias edições, então não a use para editora, ano ou páginas.
-  - Google Books: a documentação exige identificador, como uma chave de API. Deixe como opção configurável no aparelho, com `q=isbn:{isbn}`.
-  - Teste o acesso das duas pelo navegador (CORS) antes de construir a tela. A cobertura de editoras brasileiras pequenas pode ser baixa.
+- Campos do cadastro, nesta ordem: ISBN, título, editora, número de páginas e foto da capa. Os demais ficam em "Mais dados", fechados.
+- **Foto:** use a câmera ou a galeria. No aparelho, reduza para no máximo 900 px no lado maior e grave em JPEG, o que também remove a localização da foto. Salve em `capas/<id>.jpg`.
+- Depois de salvar, mostre "Salvo. O Claude vai completar os dados." No livro, mostre "Pesquisa pendente" enquanto `pesquisa.estado` for `pendente`.
+- Botão "Pesquisar de novo" no livro: volta o estado para `pendente` e abre outra issue.
+- O aplicativo não consulta catálogos na internet. Essa parte é do Claude, em `biblioteca-dados`.
 - Leitura do código de barras pela câmera: fase 4.
 
 ### 4. Configurações
@@ -162,9 +187,9 @@ Faça uma fase por vez, em pull request própria, e pare para a pessoa testar no
 
 | Fase | Entrega | Pronto quando |
 |---|---|---|
-| 1. Base | Importação do CSV para `livros.json` | Os totais conferem com a tabela e o relatório de revisão existe |
+| 1. Base (feita) | Importação do CSV para `livros.json`, skills e agentes de catalogação | Os totais conferem com a tabela e o relatório de revisão existe |
 | 2. Consulta | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
-| 3. Cadastro | Adicionar, editar, excluir, fila offline, conflitos e busca por ISBN | Um livro cadastrado no celular aparece como commit em `biblioteca-dados` e em outro aparelho após atualizar |
+| 3. Cadastro | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
 | 4. Conforto | Código de barras, exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
 
 Na fase 4, o suporte a `BarcodeDetector` varia entre navegadores. Verifique o celular da pessoa e preveja uma alternativa.
@@ -173,6 +198,9 @@ Fora do escopo: contas de usuário, recursos sociais, recomendações por IA, lo
 
 ## Como trabalhar neste projeto
 
+- `/fase <número>` conduz uma fase do plano à pull request.
+- Agentes: `testador-celular` usa o aplicativo em tela de 360 px, e `revisor-do-app` procura perda de dados e falhas de privacidade.
+- A skill `frontend-design` é da Anthropic, copiada de https://github.com/anthropics/skills, com a licença junto.
 - Antes de cada fase, apresente um plano curto e as dúvidas que mudam o resultado.
 - A pessoa pode não ser programadora: explique passos manuais no GitHub com o caminho dos menus.
 - Confira na documentação atual os limites do GitHub e das APIs antes de depender deles.
