@@ -1,5 +1,7 @@
 # Biblioteca pessoal: contexto do projeto
 
+**Nome do aplicativo:** Biblioteca Pessoal. Use esse nome na tela, no ícone instalado e no manifesto. O repositório se chama `biblioteca-app`.
+
 Aplicativo web para consultar, filtrar e cadastrar os livros de uma biblioteca pessoal, usado principalmente pelo celular. Uma única pessoa usa. Interface, commits e documentação em português do Brasil.
 
 ## O que o aplicativo precisa fazer
