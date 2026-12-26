@@ -55,7 +55,7 @@ A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. El
 ### Leitura e gravação pela API do GitHub
 
 - **Leitura:** a base tem cerca de 0,7 MB e pode passar de 1 MB. Acima disso, `GET /repos/{dono}/biblioteca-dados/contents/livros.json` devolve o conteúdo vazio no formato padrão. Peça primeiro o `sha` com `Accept: application/vnd.github.object+json` e depois o conteúdo com `GET /repos/{dono}/biblioteca-dados/git/blobs/{sha}` e `Accept: application/vnd.github.raw+json`. Assim o conteúdo corresponde sempre ao `sha`.
-- Use `fetch` com `cache: 'no-store'`. Cabeçalhos extras podem ser barrados pelo CORS; teste no navegador antes de adicionar algum.
+- Use `fetch` com `cache: 'no-store'`. Cabeçalhos extras podem ser barrados pelo CORS; teste no navegador antes de adicionar algum. O único em uso é `If-None-Match`, para não baixar de novo a base que não mudou. Se for barrado, o pedido é repetido sem ele.
 - **Gravação:** `PUT` no mesmo caminho de `contents`, enviando o `sha` lido. Uma gravação por vez.
 - **Conflito (409):** releia a base, reaplique somente a operação pendente e tente de novo. Nunca sobrescreva a versão remota com a cópia local inteira.
 - **Acentos:** converta para bytes UTF-8 com `TextEncoder` antes do Base64. `btoa` direto falha ou corrompe caracteres.
@@ -150,6 +150,8 @@ O script gera um relatório com o que foi normalizado e o que ficou para revisã
 - Relevância: título, depois autor, depois os demais campos.
 - Filtros combináveis: gênero, assunto, status, autor, tradutor, editora, idioma do texto, idioma original, etiqueta, formato, faixa de ano, faixa de páginas, nota, com ou sem capa, "para conferir" (`revisar`) e "dados incompletos". Mostre gênero, assunto, status e autor primeiro, e os demais em "Mais filtros".
 - `categorias` veio suja do Bookshelf. Entra na busca, mas o filtro principal é `assuntos`.
+- "Dados incompletos" é o livro sem autor, editora, ano, páginas ou idioma.
+- A tela de filtros só aplica pelo botão "Ver N livros". O voltar sai dela sem aplicar.
 - Dentro de um filtro as opções somam (OU); entre filtros diferentes restringem (E). Cada opção mostra a quantidade de livros.
 - Mostre o total de resultados, os filtros ativos com botão de remover e "Limpar tudo".
 - Ordenação: relevância, título, autor, ano, páginas e data de inclusão.
@@ -182,6 +184,10 @@ Chave de acesso, situação da sincronização, última atualização, operaçõ
 - Busca e filtro respondem em menos de 100 ms com 2.000 livros.
 - Testes obrigatórios: normalização de texto, busca, combinação de filtros, validação de ISBN, importação, codificação UTF-8, conflito 409 e fila offline.
 - Controles com rótulo acessível e contraste adequado.
+
+### Identidade visual
+
+Percalina verde com douração, como encadernação de biblioteca. Títulos em Alegreya e textos em Alegreya Sans, com os arquivos de fonte no próprio projeto. Livro sem foto recebe uma capa desenhada com as iniciais do título, e a mesma pessoa autora tem sempre a mesma cor. As cores ficam em variáveis no topo de `src/estilos.css`.
 
 ## Fases
 
