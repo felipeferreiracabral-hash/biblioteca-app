@@ -5,6 +5,7 @@ import { esquecerAparelho, sincronizar, useAcervo } from '../dados/acervo.ts'
 import { momento } from '../datas.ts'
 import { contarLivros } from '../dominio/rotulos.ts'
 import { substituir } from '../rota.ts'
+import { esquecerPosicoes } from './Acervo.tsx'
 
 export function Configuracoes() {
   const { dono, indice, conferidaEm, sincronizando, erro } = useAcervo()
@@ -16,6 +17,7 @@ export function Configuracoes() {
     confirmacao.current?.close()
     try {
       await esquecerAparelho()
+      esquecerPosicoes()
       substituir('#/')
     } catch {
       setFalha('Não foi possível apagar os dados. Feche o aplicativo, abra de novo e repita.')

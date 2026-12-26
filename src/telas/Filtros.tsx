@@ -35,7 +35,8 @@ export function Filtros({ consulta }: { consulta: Consulta }) {
   const opcoes = useMemo(() => contarOpcoes(indice, consulta), [indice, chave])
   const mudar = (c: Consulta) => substituir(enderecoDosFiltros(c), true)
   const temFiltros = filtrosAtivos(consulta).length > 0
-  const outrosAtivos = OUTRAS.some((k) => consulta.opcoes[k]) || CHAVES_DE_FAIXA.some((k) => consulta.faixas[k])
+  const outrosAtivos =
+    consulta.comDescricao || OUTRAS.some((k) => consulta.opcoes[k]) || CHAVES_DE_FAIXA.some((k) => consulta.faixas[k])
   // Fixo na abertura da tela: a seção não pode fechar sozinha ao desmarcar uma opção.
   const [abertos] = useState(outrosAtivos)
   // Refaz os campos de faixa ao limpar, porque eles guardam o texto digitado.
@@ -47,6 +48,7 @@ export function Filtros({ consulta }: { consulta: Consulta }) {
       chave={k}
       opcoes={opcoes[k]}
       marcados={consulta.opcoes[k] ?? []}
+      semLivros={!total}
       aoAlternar={(v) => mudar(alternarOpcao(consulta, k, v))}
     />
   )
@@ -72,6 +74,7 @@ export function Filtros({ consulta }: { consulta: Consulta }) {
         }
       />
       <main className="conteudo filtros">
+        {!total && <p className="nota">Nenhum livro corresponde a esta escolha. Desmarque um filtro ou volte e mude a busca.</p>}
         {PRINCIPAIS.map(secao)}
         <details open={abertos}>
           <summary>Mais filtros</summary>
@@ -99,7 +102,7 @@ export function Filtros({ consulta }: { consulta: Consulta }) {
       </main>
       <footer className="rodape">
         <button type="button" className="botao-principal" onClick={() => substituir(enderecoDoAcervo(consulta))}>
-          {total ? `Ver ${contarLivros(total)}` : 'Nenhum livro com estes filtros'}
+          {total ? `Ver ${contarLivros(total)}` : 'Voltar à lista, sem resultados'}
         </button>
       </footer>
     </>
@@ -110,14 +113,16 @@ interface PropsDaSecao {
   chave: ChaveFaceta
   opcoes: Opcao[]
   marcados: string[]
+  semLivros: boolean
   aoAlternar: (valor: string) => void
 }
 
-function Secao({ chave, opcoes, marcados, aoAlternar }: PropsDaSecao) {
+function Secao({ chave, opcoes, marcados, semLivros, aoAlternar }: PropsDaSecao) {
   const [todas, setTodas] = useState(false)
   const [procura, setProcura] = useState('')
   const { nome } = FACETAS[chave]
   if (!opcoes.length) {
+    if (semLivros) return null
     if (chave !== 'genero' && chave !== 'assunto') return null
     return (
       <fieldset>

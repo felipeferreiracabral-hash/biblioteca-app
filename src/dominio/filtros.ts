@@ -164,7 +164,7 @@ export function mudarFaixa(c: Consulta, chave: ChaveFaixa, faixa: Faixa): Consul
 }
 
 /** Remove os filtros e mantém a busca digitada e a ordenação. */
-export const limparFiltros = (c: Consulta): Consulta => ({ ...c, opcoes: {}, faixas: {} })
+export const limparFiltros = (c: Consulta): Consulta => ({ ...c, comDescricao: false, opcoes: {}, faixas: {} })
 
 export interface FiltroAtivo {
   id: string
@@ -183,6 +183,10 @@ function nomeDaFaixa(chave: ChaveFaixa, { de, ate }: Faixa): string {
 
 export function filtrosAtivos(c: Consulta): FiltroAtivo[] {
   return [
+    // Muda o resultado das próximas buscas, então precisa estar à vista.
+    ...(c.comDescricao
+      ? [{ id: 'descricao', nome: 'Buscar nas descrições', sem: { ...c, comDescricao: false } }]
+      : []),
     ...CHAVES.flatMap((chave) =>
       (c.opcoes[chave] ?? []).map((valor) => ({
         id: `${chave}:${valor}`,

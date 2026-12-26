@@ -18,8 +18,30 @@ import { contarLivros, STATUS } from '../dominio/rotulos.ts'
 import { abrir, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir, veioDoVoltar } from '../rota.ts'
 
 const LOTE = 40
+const CHAVE_DA_ROLAGEM = 'biblioteca-pessoal:rolagem'
 /** Onde a pessoa estava em cada lista, para o voltar devolver ao mesmo ponto. */
-const posicoes = new Map<string, { altura: number; limite: number }>()
+interface Posicao {
+  altura: number
+  limite: number
+}
+const posicoes = new Map<string, Posicao>(lerPosicoes())
+
+/** O celular pode descartar o aplicativo em segundo plano: a aba lembra as posições. */
+function lerPosicoes(): [string, Posicao][] {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAVE_DA_ROLAGEM) ?? '[]') as [string, Posicao][]
+  } catch {
+    return []
+  }
+}
+
+function guardarPosicoes() {
+  try {
+    sessionStorage.setItem(CHAVE_DA_ROLAGEM, JSON.stringify([...posicoes].slice(-20)))
+  } catch {
+    // Armazenamento bloqueado: as posições valem só enquanto o aplicativo estiver aberto.
+  }
+}
 
 export function Acervo({ consulta }: { consulta: Consulta }) {
   const { indice, conferidaEm, sincronizando } = useAcervo()
@@ -99,6 +121,11 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
       </main>
     </>
   )
+}
+
+export function esquecerPosicoes(): void {
+  posicoes.clear()
+  guardarPosicoes()
 }
 
 function CampoDeBusca({ consulta }: { consulta: Consulta }) {
@@ -185,7 +212,10 @@ function Lista({ endereco, livros }: { endereco: string; livros: Livro[] }) {
   useLayoutEffect(() => {
     const guardar = () => posicoes.set(endereco, { altura: window.scrollY, limite })
     addEventListener('scroll', guardar, { passive: true })
-    return () => removeEventListener('scroll', guardar)
+    return () => {
+      removeEventListener('scroll', guardar)
+      guardarPosicoes()
+    }
   }, [endereco, limite])
 
   useEffect(() => {

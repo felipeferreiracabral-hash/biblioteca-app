@@ -60,8 +60,13 @@ describe('filtros', () => {
     expect(ativos.map((f) => f.nome)).toEqual(['Lido', 'Lendo', 'Desde 1990'])
     expect(ativos[0]!.sem).toEqual({ ...c, opcoes: { status: ['lendo'] } })
     expect(ativos[2]!.sem.faixas).toEqual({})
-    expect(limparFiltros(c)).toEqual({ ...CONSULTA_VAZIA, texto: 'farol' })
+    expect(limparFiltros({ ...c, comDescricao: true })).toEqual({ ...CONSULTA_VAZIA, texto: 'farol' })
     expect(alternarOpcao(alternarOpcao(c, 'genero', 'Romance'), 'genero', 'Romance')).toEqual(c)
+  })
+
+  it('mostra como filtro ativo a busca nas descrições', () => {
+    const [ativo] = filtrosAtivos({ ...CONSULTA_VAZIA, comDescricao: true })
+    expect(ativo).toMatchObject({ nome: 'Buscar nas descrições', sem: CONSULTA_VAZIA })
   })
 
   it('conta opções de 2.000 livros em menos de 100 ms', () => {
