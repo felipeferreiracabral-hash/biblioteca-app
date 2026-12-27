@@ -107,6 +107,7 @@ function Editor({ livro }: { livro?: Livro }) {
       etiquetas: valoresUsados(livros, ['etiquetas']),
       idiomas: [...new Set([...IDIOMAS, ...valoresUsados(livros, ['idiomas', 'idiomaOriginal'])])],
       generos: valoresUsados(livros, ['genero']),
+      estantes: valoresUsados(livros, ['estante']),
       assuntos: valoresUsados(livros, ['assuntos']),
     }),
     [livros],
@@ -399,6 +400,11 @@ function Editor({ livro }: { livro?: Livro }) {
               />
               <CampoDeEscolha {...texto('formato')} opcoes={Object.entries(FORMATOS)} vazio="Não informado" />
               <CampoDeEscolha
+                {...texto('estante')}
+                opcoes={(vocabulario?.estantes?.length ? vocabulario.estantes : usados.estantes).map((e) => [e, e])}
+                vazio="Não informado"
+              />
+              <CampoDeEscolha
                 {...texto('genero')}
                 opcoes={(vocabulario?.generos ?? usados.generos).map((g) => [g, maiuscula(g)])}
                 vazio="Não informado"
@@ -422,6 +428,7 @@ function Editor({ livro }: { livro?: Livro }) {
               <CampoDeLista {...lista('etiquetas')} sugestoes={usados.etiquetas} />
               <CampoDeLista {...lista('categorias')} sugestoes={usados.categorias} />
               <CampoDeTexto {...texto('exemplares')} inputMode="numeric" />
+              <CampoDeTexto {...texto('resumo')} linhas={4} />
               <CampoDeTexto {...texto('descricao')} linhas={6} />
             </div>
           </details>

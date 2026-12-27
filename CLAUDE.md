@@ -63,7 +63,7 @@ A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. El
 - **Capas:** ficam em arquivos separados. Baixe sob demanda pela mesma API, guarde no IndexedDB e mostre a capa desenhada quando não houver foto. Não baixe todas de uma vez.
 - **Livro novo com foto:** envie primeiro a imagem e depois o `livros.json`. Se a segunda gravação falhar, a operação continua na fila.
 - **Fila:** cada alteração é um registro na tabela `fila` do IndexedDB (`src/dominio/operacoes.ts`) e só sai dela depois da confirmação do GitHub ou se a pessoa descartar. Guarde só os campos mudados: repetir a operação não pode mudar nada, porque a resposta do GitHub pode se perder. A alteração impossível, como editar um livro já removido, para e espera a pessoa, sem prender as outras.
-- **Vocabulário:** gêneros e assuntos vêm de `vocabulario.json`, em `biblioteca-dados`, pela mesma API. Não copie a lista para este repositório.
+- **Vocabulário:** gêneros, assuntos e estantes vêm de `vocabulario.json`, em `biblioteca-dados`, pela mesma API. Não copie a lista para este repositório.
 - **Issue:** crie depois do commit. Se falhar, não mostre erro de cadastro: a execução diária encontra o livro.
 - Ao editar, preserve campos que o aplicativo não conhece.
 - Mensagens de commit: `Adiciona: <título>`, `Edita: <título>`, `Remove: <título>`. O commit da foto termina em `(capa)`. Excluir um livro não apaga a foto dele do repositório.
@@ -103,6 +103,8 @@ Estes campos não vêm do CSV:
 | `tituloOriginal`, `idiomaOriginal`, `anoOriginal` | texto, código, número | pesquisa |
 | `genero` | um termo de `vocabulario.json` | pesquisa |
 | `assuntos` | até 3 termos de `vocabulario.json` | pesquisa |
+| `estante` | um nome da lista `estantes` de `vocabulario.json`: a prateleira da tela inicial | pesquisa |
+| `resumo` | um parágrafo curto, até 400 caracteres, sobre o que é o livro | pesquisa |
 | `cdd` | classe da CDD sugerida pelo assunto | pesquisa |
 | `fontes` | campo e endereço de onde veio | pesquisa |
 | `pesquisa` | `estado` (`pendente` ou `concluida`), `data`, `naoEncontrados` | aplicativo e pesquisa |
@@ -150,7 +152,7 @@ O script gera um relatório com o que foi normalizado e o que ficou para revisã
 - Busca em título, subtítulo, autores, tradutores, editora, série, assuntos, categorias, etiquetas, título original e ISBN. A descrição entra só se a pessoa ligar essa opção.
 - Ignora acentos e maiúsculas (`dostoievski` encontra `Dostoiévski`). Várias palavras: todas precisam aparecer, em qualquer campo e ordem.
 - Relevância: título, depois autor, depois os demais campos.
-- Filtros combináveis: gênero, assunto, status, autor, tradutor, editora, idioma do texto, idioma original, etiqueta, formato, faixa de ano, faixa de páginas, nota, com ou sem capa, "para conferir" (`revisar`) e "dados incompletos". Mostre gênero, assunto, status e autor primeiro, e os demais em "Mais filtros".
+- Filtros combináveis: estante, gênero, assunto, status, autor, tradutor, editora, idioma do texto, idioma original, etiqueta, formato, faixa de ano, faixa de páginas, nota, com ou sem capa, "para conferir" (`revisar`) e "dados incompletos". Mostre estante, gênero, assunto, status e autor primeiro, e os demais em "Mais filtros".
 - `categorias` veio suja do Bookshelf. Entra na busca, mas o filtro principal é `assuntos`.
 - "Dados incompletos" é o livro sem autor, editora, ano, páginas ou idioma.
 - A tela de filtros só aplica pelo botão "Ver N livros". O voltar sai dela sem aplicar.
@@ -161,7 +163,9 @@ O script gera um relatório com o que foi normalizado e o que ficou para revisã
 
 ### 2. Livro
 
-Capa, todos os dados preenchidos, a fonte de cada dado pesquisado, as dúvidas em `revisar` com botão "Conferido", mudança rápida de status e nota, botões de editar e excluir. Excluir pede confirmação.
+Capa, o resumo logo abaixo da situação de leitura, todos os dados preenchidos, a descrição da editora fechada, as dúvidas em `revisar` com botão "Conferido", mudança rápida de status e nota, botões de editar e excluir. Excluir pede confirmação.
+
+As fontes ficam gravadas em `fontes`, mas não aparecem na tela, nem os endereços dentro das dúvidas: a pessoa pediu os textos limpos.
 
 ### 3. Cadastrar e editar
 
@@ -194,8 +198,9 @@ Escolhida pela pessoa entre três propostas: a "Noturno" com a estante da "Estan
 
 - **Cor:** fundo azul-noite e um único tema, escuro. A cor vem dos livros. Marfim marca a ação principal e a opção escolhida. Vermelho só para erro e para apagar. As cores ficam em variáveis no topo de `src/estilos.css`, e as das capas em `src/dominio/marcador.ts`.
 - **Fontes:** Bodoni Moda nos títulos e Instrument Sans no resto, com os arquivos no próprio projeto.
-- **Estante:** a tela inicial mostra os livros de pé, em prateleiras por gênero. Livro sem gênero fica pela letra do sobrenome do autor. A largura da lombada acompanha as páginas. Busca, filtros ou "Ver em lista" trocam a estante por uma lista.
+- **Estante:** a tela inicial mostra os livros de pé, em prateleiras pelo campo `estante`, na ordem do vocabulário, escolhida com a pessoa. Livro sem estante fica na última, "Ainda sem estante". A largura da lombada acompanha as páginas. Busca, filtros ou "Ver em lista" trocam a estante por uma lista.
 - **Capas:** a capa é sempre a foto original da pessoa, na proporção da foto. Na tela do livro ele aparece em volume, com a lombada na cor predominante da foto. Sem foto, o aplicativo desenha uma capa com cores que se repetem para a mesma pessoa autora.
+- **Menu do topo:** o nome do aplicativo e os botões de situação acompanham a rolagem na tela inicial.
 - **Situação de leitura:** botões "Não lido", "Lendo" e "Lido", de que a pessoa gostou. No acervo filtram, e na tela do livro mudam a situação.
 - **Busca:** barra embaixo, ao alcance do polegar. Sobe para o topo enquanto a pessoa digita.
 

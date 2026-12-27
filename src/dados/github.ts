@@ -192,15 +192,21 @@ export const abrirIssue = (acesso: Acesso, titulo: string, livroId: string, sina
 export interface Vocabulario {
   generos: string[]
   assuntos: Record<string, string>
+  /** Prateleiras da tela inicial, na ordem em que aparecem. */
+  estantes: string[]
 }
 
 export async function baixarVocabulario(acesso: Acesso, sinal?: AbortSignal): Promise<Vocabulario> {
   const r = await pedir(acesso, 'contents/vocabulario.json', 'application/vnd.github.raw+json', sinal)
-  const v = (await corpo(() => r.json(), sinal)) as Partial<Vocabulario> | null
+  const v = (await corpo(() => r.json(), sinal)) as (Omit<Partial<Vocabulario>, 'estantes'> & { estantes?: unknown }) | null
   if (!Array.isArray(v?.generos) || typeof v.assuntos !== 'object' || !v.assuntos)
     throw new ErroDeAcesso('base', 'O arquivo vocabulario.json não está no formato esperado.')
-  return { generos: v.generos, assuntos: v.assuntos }
+  return { generos: v.generos, assuntos: v.assuntos, estantes: nomesDasEstantes(v.estantes) }
 }
+
+/** O arquivo guarda cada estante com a área e a CDD. O aplicativo só usa o nome e a ordem. */
+const nomesDasEstantes = (v: unknown): string[] =>
+  Array.isArray(v) ? v.flatMap((e: { nome?: unknown } | null) => (typeof e?.nome === 'string' && e.nome ? e.nome : [])) : []
 
 const codificar = (caminho: string) => caminho.split('/').map(encodeURIComponent).join('/')
 

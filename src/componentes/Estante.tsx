@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useAcervo } from '../dados/acervo.ts'
 import { useCapa } from '../dados/capas.ts'
 import { medidasDaLombada, montarPrateleiras, tituloDaLombada, type Prateleira } from '../dominio/estante.ts'
 import { alternarOpcao, CONSULTA_VAZIA } from '../dominio/filtros.ts'
@@ -20,7 +21,8 @@ interface Propriedades {
 
 export function Estante({ endereco, livros, destacarLeitura }: Propriedades) {
   useRolagem(endereco)
-  const prateleiras = useMemo(() => montarPrateleiras(livros), [livros])
+  const { estantes } = useAcervo()
+  const prateleiras = useMemo(() => montarPrateleiras(livros, estantes), [livros, estantes])
   const lendo = useMemo(() => (destacarLeitura ? livros.filter((l) => l.status === 'lendo') : []), [livros, destacarLeitura])
   return (
     <>
@@ -46,12 +48,12 @@ export function Estante({ endereco, livros, destacarLeitura }: Propriedades) {
   )
 }
 
-function Fileira({ prateleira: { nome, genero, livros }, endereco }: { prateleira: Prateleira; endereco: string }) {
+function Fileira({ prateleira: { nome, estante, livros }, endereco }: { prateleira: Prateleira; endereco: string }) {
   return (
     <section className="prateleira">
       <h2>
-        {genero ? (
-          <Ligacao para={enderecoDoAcervo(alternarOpcao(CONSULTA_VAZIA, 'genero', genero))}>{nome}</Ligacao>
+        {estante ? (
+          <Ligacao para={enderecoDoAcervo(alternarOpcao(CONSULTA_VAZIA, 'estante', estante))}>{nome}</Ligacao>
         ) : (
           <span>{nome}</span>
         )}

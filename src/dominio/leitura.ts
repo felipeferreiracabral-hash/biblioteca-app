@@ -1,8 +1,8 @@
 import type { Livro } from './livro.ts'
 
 const TEXTOS = [
-  'subtitulo', 'isbn', 'editora', 'formato', 'serie', 'volume', 'descricao', 'adicionadoEm', 'capa',
-  'tituloOriginal', 'idiomaOriginal', 'genero', 'cdd',
+  'subtitulo', 'isbn', 'editora', 'formato', 'serie', 'volume', 'descricao', 'resumo', 'adicionadoEm', 'capa',
+  'tituloOriginal', 'idiomaOriginal', 'genero', 'estante', 'cdd',
 ]
 const NUMEROS = ['ano', 'paginas', 'nota', 'exemplares', 'anoOriginal']
 const LISTAS = [

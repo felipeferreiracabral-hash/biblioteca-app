@@ -31,7 +31,10 @@ export interface Livro {
   status: Status
   nota?: number
   exemplares?: number
+  /** Descrição longa, em geral da editora. */
   descricao?: string
+  /** Um parágrafo curto, escrito na pesquisa. */
+  resumo?: string
   adicionadoEm?: string
   /** Caminho da imagem em `biblioteca-dados`, por exemplo `capas/123.jpg`. */
   capa?: string
@@ -40,6 +43,8 @@ export interface Livro {
   anoOriginal?: number
   /** Termos de `vocabulario.json`, usados nos filtros. */
   genero?: string
+  /** Prateleira da tela inicial, da lista `estantes` do vocabulário. */
+  estante?: string
   assuntos?: string[]
   /** Classe da CDD sugerida pelo assunto. */
   cdd?: string
