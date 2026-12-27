@@ -1,6 +1,6 @@
 import { criarBusca, type LivroIndexado } from './busca.ts'
 import type { Livro } from './livro.ts'
-import { FORMATOS, nomeDaNota, nomeDoIdioma, STATUS } from './rotulos.ts'
+import { FORMATOS, maiuscula, nomeDaNota, nomeDoIdioma, STATUS } from './rotulos.ts'
 
 interface Faceta {
   nome: string
@@ -23,7 +23,7 @@ export function camposQueFaltam(l: Livro): string[] {
 }
 
 export const FACETAS = {
-  genero: { nome: 'Gênero', valores: (l) => um(l.genero) },
+  genero: { nome: 'Gênero', valores: (l) => um(l.genero), rotulo: maiuscula },
   assunto: { nome: 'Assunto', valores: (l) => l.assuntos ?? [] },
   status: {
     nome: 'Leitura',

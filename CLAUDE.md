@@ -62,9 +62,11 @@ A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. El
 - **Sem internet:** guarde a operação em uma fila local, mostre "pendente de envio" e envie quando a conexão voltar. Só mostre "salvo" depois da confirmação do GitHub.
 - **Capas:** ficam em arquivos separados. Baixe sob demanda pela mesma API, guarde no IndexedDB e mostre a capa desenhada quando não houver foto. Não baixe todas de uma vez.
 - **Livro novo com foto:** envie primeiro a imagem e depois o `livros.json`. Se a segunda gravação falhar, a operação continua na fila.
+- **Fila:** cada alteração é um registro na tabela `fila` do IndexedDB (`src/dominio/operacoes.ts`) e só sai dela depois da confirmação do GitHub ou se a pessoa descartar. Guarde só os campos mudados: repetir a operação não pode mudar nada, porque a resposta do GitHub pode se perder. A alteração impossível, como editar um livro já removido, para e espera a pessoa, sem prender as outras.
+- **Vocabulário:** gêneros e assuntos vêm de `vocabulario.json`, em `biblioteca-dados`, pela mesma API. Não copie a lista para este repositório.
 - **Issue:** crie depois do commit. Se falhar, não mostre erro de cadastro: a execução diária encontra o livro.
 - Ao editar, preserve campos que o aplicativo não conhece.
-- Mensagens de commit: `Adiciona: <título>`, `Edita: <título>`, `Remove: <título>`.
+- Mensagens de commit: `Adiciona: <título>`, `Edita: <título>`, `Remove: <título>`. O commit da foto termina em `(capa)`. Excluir um livro não apaga a foto dele do repositório.
 
 ## Base de dados
 
@@ -193,7 +195,7 @@ Escolhida pela pessoa entre três propostas: a "Noturno" com a estante da "Estan
 - **Fontes:** Bodoni Moda nos títulos e Instrument Sans no resto, com os arquivos no próprio projeto.
 - **Estante:** a tela inicial mostra os livros de pé, em prateleiras por gênero. Livro sem gênero fica pela letra do sobrenome do autor. A largura da lombada acompanha as páginas. Busca, filtros ou "Ver em lista" trocam a estante por uma lista.
 - **Capas:** a capa é sempre a foto original da pessoa, na proporção da foto. Na tela do livro ele aparece em volume, com a lombada na cor predominante da foto. Sem foto, o aplicativo desenha uma capa com cores que se repetem para a mesma pessoa autora.
-- **Situação de leitura:** botões "Não lido", "Lendo" e "Lido", de que a pessoa gostou. No acervo filtram. Na tela do livro entram na fase 3, junto com a gravação.
+- **Situação de leitura:** botões "Não lido", "Lendo" e "Lido", de que a pessoa gostou. No acervo filtram, e na tela do livro mudam a situação.
 - **Busca:** barra embaixo, ao alcance do polegar. Sobe para o topo enquanto a pessoa digita.
 
 ## Fases
@@ -203,8 +205,8 @@ Faça uma fase por vez, em pull request própria, e pare para a pessoa testar no
 | Fase | Entrega | Pronto quando |
 |---|---|---|
 | 1. Base (feita) | Importação do CSV para `livros.json`, skills e agentes de catalogação | Os totais conferem com a tabela e o relatório de revisão existe |
-| 2. Consulta | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
-| 3. Cadastro | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
+| 2. Consulta (feita) | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
+| 3. Cadastro (em teste no celular) | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
 | 4. Conforto | Código de barras, exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
 
 Na fase 4, o suporte a `BarcodeDetector` varia entre navegadores. Verifique o celular da pessoa e preveja uma alternativa.

@@ -1,6 +1,7 @@
 import { alternarOpcao, CONSULTA_VAZIA, type Consulta } from './filtros.ts'
 import type { Livro, Status } from './livro.ts'
 import { sorteio } from './marcador.ts'
+import { maiuscula } from './rotulos.ts'
 import { normalizar } from './texto.ts'
 
 export interface Prateleira {
@@ -43,7 +44,7 @@ export function montarPrateleiras(livros: Livro[]): Prateleira[] {
   return [
     ...[...generos]
       .sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b, 'pt-BR'))
-      .map(([genero, grupo]) => ({ nome: genero, genero, livros: grupo })),
+      .map(([genero, grupo]) => ({ nome: maiuscula(genero), genero, livros: grupo })),
     ...[...letras]
       .sort(([a], [b]) => (a ? (b ? a.localeCompare(b, 'pt-BR') : -1) : b ? 1 : 0))
       .map(([letra, grupo]) => ({

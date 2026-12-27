@@ -1,16 +1,17 @@
-import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Aviso } from '../componentes/Aviso.tsx'
 import { Barra } from '../componentes/Barra.tsx'
+import { SituacaoDoEnvio, useRegistrar } from '../componentes/Envio.tsx'
 import { Ligacao } from '../componentes/Ligacao.tsx'
 import { LivroDePe } from '../componentes/LivroDePe.tsx'
 import { useAcervo } from '../dados/acervo.ts'
 import { useCapa, type Foto } from '../dados/capas.ts'
 import { dia } from '../datas.ts'
 import { alternarOpcao, CONSULTA_VAZIA, type ChaveFaceta } from '../dominio/filtros.ts'
-import type { Livro } from '../dominio/livro.ts'
+import type { Livro, Status } from '../dominio/livro.ts'
 import { faixaPara, paletaDoLivro, tintaSobre } from '../dominio/marcador.ts'
-import { FORMATOS, nomeDaNota, nomeDoCampo, nomeDoIdioma, numero, STATUS } from '../dominio/rotulos.ts'
-import { enderecoDoAcervo } from '../rota.ts'
+import { FORMATOS, maiuscula, nomeDaNota, nomeDoCampo, nomeDoIdioma, numero, STATUS } from '../dominio/rotulos.ts'
+import { enderecoDeEdicao, enderecoDoAcervo, voltar } from '../rota.ts'
 
 export function TelaLivro({ id }: { id: string }) {
   const { porId, conferidaEm } = useAcervo()
@@ -23,13 +24,24 @@ export function TelaLivro({ id }: { id: string }) {
       className={faixa ? 'tela-livro' : undefined}
       style={faixa ? ({ '--faixa': faixa, '--sobre-faixa': tintaSobre(faixa) } as CSSProperties) : undefined}
     >
-      <Barra titulo="Livro" />
+      <Barra
+        titulo="Livro"
+        acao={
+          livro && (
+            <Ligacao para={enderecoDeEdicao(id)} className="botao-barra">
+              Editar
+            </Ligacao>
+          )
+        }
+      />
       <main className="conteudo">
-        <Aviso />
         {livro ? (
           <Ficha livro={livro} foto={foto} elemento={elemento} />
         ) : (
-          <p className="vazio">{conferidaEm ? 'Este livro não está mais na base.' : 'Os livros ainda não foram baixados.'}</p>
+          <>
+            <Aviso />
+            <p className="vazio">{conferidaEm ? 'Este livro não está mais na base.' : 'Os livros ainda não foram baixados.'}</p>
+          </>
         )}
       </main>
     </div>
@@ -43,7 +55,7 @@ function Valores({ chave, valores }: { chave: ChaveFaceta; valores?: string[] | 
     <span className="valores">
       {valores.map((v) => (
         <Ligacao key={v} para={enderecoDoAcervo(alternarOpcao(CONSULTA_VAZIA, chave, v))}>
-          {chave === 'idioma' || chave === 'original' ? nomeDoIdioma(v) : v}
+          {chave === 'idioma' || chave === 'original' ? nomeDoIdioma(v) : chave === 'genero' ? maiuscula(v) : v}
         </Ligacao>
       ))}
     </span>
@@ -64,6 +76,8 @@ function Fonte({ endereco }: { endereco: string }) {
     </a>
   )
 }
+
+const NOTAS = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5]
 
 function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefined; elemento: RefObject<HTMLDivElement | null> }) {
   const dados: [campo: keyof Livro, valor: ReactNode][] = [
@@ -93,6 +107,12 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
   })
   // Fontes de campos que aparecem fora da lista, como título e capa.
   const outrasFontes = Object.entries(l.fontes ?? {}).filter(([campo]) => !preenchidos.some(([c]) => c === campo))
+  const { salva } = useAcervo()
+  const [registrar, falha] = useRegistrar()
+  const exclusao = useRef<HTMLDialogElement>(null)
+  const [excluindo, setExcluindo] = useState(false)
+  const alterar = (mudancas: Partial<Record<keyof Livro, unknown>>) =>
+    registrar({ tipo: 'editar', livroId: l.id, titulo: l.titulo, mudancas })
   const naoEncontrados = l.pesquisa?.naoEncontrados ?? []
 
   return (
@@ -103,14 +123,46 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
           <h2>{l.titulo}</h2>
           {l.subtitulo && <p className="subtitulo">{l.subtitulo}</p>}
           {l.autores?.length ? <Valores chave="autor" valores={l.autores} /> : <p className="nota">Autor não informado</p>}
-          <p className="leitura">
-            <span className={`selo selo-${l.status}`}>{STATUS[l.status] ?? l.status}</span>
-            {l.nota !== undefined && <span>Nota {nomeDaNota(l.nota)}</span>}
-          </p>
         </div>
       </div>
 
-      {l.pesquisa?.estado === 'pendente' && (
+      <div className="leitura">
+        <div className="situacao" role="group" aria-label="Situação de leitura">
+          {(Object.entries(STATUS) as [Status, string][]).map(([valor, nome]) => (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={l.status === valor}
+              onClick={() => l.status !== valor && void alterar({ status: valor })}
+            >
+              {nome}
+            </button>
+          ))}
+        </div>
+        <label className="nota-do-livro">
+          <span>Minha nota</span>
+          <select value={l.nota ?? ''} onChange={(e) => void alterar({ nota: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">Sem nota</option>
+            {l.nota !== undefined && !NOTAS.includes(l.nota) && <option value={l.nota}>{nomeDaNota(l.nota)}</option>}
+            {NOTAS.map((n) => (
+              <option key={n} value={n}>
+                {nomeDaNota(n)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <SituacaoDoEnvio livroId={l.id} />
+        {falha && (
+          <p className="erro" role="alert">
+            {falha}
+          </p>
+        )}
+      </div>
+
+      {/* A situação do envio deste livro já aparece junto dos botões. */}
+      <Aviso pendencias={false} />
+
+      {l.pesquisa?.estado === 'pendente' && salva?.livroId !== l.id && (
         <p className="aviso-leve">Pesquisa pendente. O Claude ainda vai completar os dados.</p>
       )}
 
@@ -119,7 +171,19 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
           <h3>Para conferir</h3>
           <ul>
             {l.revisar.map((duvida) => (
-              <li key={duvida}>{duvida}</li>
+              <li key={duvida}>
+                <span>{maiuscula(duvida)}</span>
+                <button
+                  type="button"
+                  className="botao-texto"
+                  aria-label={`Conferido: ${duvida}`}
+                  onClick={() =>
+                    void registrar({ tipo: 'editar', livroId: l.id, titulo: l.titulo, mudancas: {}, conferidas: [duvida] })
+                  }
+                >
+                  Conferido
+                </button>
+              </li>
             ))}
           </ul>
         </section>
@@ -167,6 +231,44 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
           <p>{l.descricao}</p>
         </section>
       )}
+      <div className="acoes">
+        {l.pesquisa?.estado !== 'pendente' && (
+          <button
+            type="button"
+            className="botao"
+            onClick={() => void registrar({ tipo: 'editar', livroId: l.id, titulo: l.titulo, mudancas: {}, pesquisar: true })}
+          >
+            {l.pesquisa ? 'Pesquisar de novo' : 'Pedir pesquisa ao Claude'}
+          </button>
+        )}
+        <button type="button" className="botao botao-perigo" onClick={() => exclusao.current?.showModal()}>
+          Excluir livro
+        </button>
+      </div>
+
+      <dialog ref={exclusao} aria-labelledby="titulo-excluir">
+        <h2 id="titulo-excluir">Excluir este livro?</h2>
+        <p>“{l.titulo}” sai da sua biblioteca. O histórico do GitHub guarda uma cópia.</p>
+        <div className="dialogo-botoes">
+          <button type="button" className="botao" onClick={() => exclusao.current?.close()}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="botao botao-perigo"
+            disabled={excluindo}
+            onClick={async () => {
+              setExcluindo(true)
+              const guardou = await registrar({ tipo: 'remover', livroId: l.id, titulo: l.titulo })
+              setExcluindo(false)
+              exclusao.current?.close()
+              if (guardou) voltar()
+            }}
+          >
+            Excluir
+          </button>
+        </div>
+      </dialog>
     </article>
   )
 }

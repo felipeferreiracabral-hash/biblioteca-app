@@ -1,0 +1,115 @@
+import type { Livro } from './livro.ts'
+import { nomeDoCampo } from './rotulos.ts'
+
+/** Livro como está em `livros.json`, inclusive com campos que o aplicativo não conhece. */
+export type LivroCru = Record<string, unknown> & { id: string; titulo: string }
+
+interface Comum {
+  /** Começa pelo instante de criação: a ordem dos ids é a ordem de envio. */
+  id: string
+  dono: string
+  livroId: string
+  titulo: string
+  /** Já enviada em uma tentativa anterior: falta só gravar `livros.json`. */
+  fotoEnviada?: boolean
+  foto?: Blob
+  /** Motivo pelo qual esta operação parou e espera uma decisão da pessoa. */
+  erro?: string
+}
+
+export interface Adicionar extends Comum {
+  tipo: 'adicionar'
+  livro: Livro
+}
+export interface Editar extends Comum {
+  tipo: 'editar'
+  /** Só o que mudou. `null` apaga o campo. */
+  mudancas: Partial<Record<keyof Livro, unknown>>
+  /** Dúvidas de `revisar` que a pessoa marcou como conferidas. */
+  conferidas?: string[]
+  /** Volta a pesquisa para pendente. */
+  pesquisar?: boolean
+}
+export interface Remover extends Comum {
+  tipo: 'remover'
+}
+export type Operacao = Adicionar | Editar | Remover
+
+type SemComum<T> = T extends Operacao ? Omit<T, 'id' | 'dono' | 'erro' | 'fotoEnviada'> : never
+export type NovaOperacao = SemComum<Operacao>
+
+const objeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * Dúvidas de cada campo, como a importação e a pesquisa as escrevem em `revisar`. Enquanto há uma,
+ * a pesquisa pode trocar o valor do campo: por isso ela sai quando a pessoa o corrige.
+ */
+const DUVIDAS: Partial<Record<string, RegExp>> = {
+  titulo: /^título /i,
+  autores: /^(autor |confirmar o autor)/i,
+  tradutores: /^tradutor /i,
+  editora: /^editora /i,
+  idiomas: /^idioma /i,
+  descricao: /^descrição /i,
+}
+const duvidaDe = (campo: string, duvida: string) =>
+  DUVIDAS[campo]?.test(duvida) || duvida.startsWith(`${campo} sugerido`) || duvida.startsWith(`${campo} diferente na fonte`)
+
+function editar(original: LivroCru, op: Editar): LivroCru {
+  const livro: LivroCru = { ...original }
+  const fontes = objeto(livro.fontes) ? { ...livro.fontes } : undefined
+  for (const [campo, valor] of Object.entries(op.mudancas)) {
+    if (valor === null) delete livro[campo]
+    else livro[campo] = valor
+    // O valor novo é da pessoa: a fonte antiga não vale mais para ele.
+    if (fontes) delete fontes[campo]
+  }
+  if (fontes && Object.keys(fontes).length) livro.fontes = fontes
+  else if (fontes) delete livro.fontes
+  if (livro.revisar !== undefined) {
+    const atuais: unknown[] = Array.isArray(livro.revisar) ? livro.revisar : [livro.revisar]
+    const corrigidos = Object.keys(op.mudancas)
+    const restantes = atuais.filter(
+      (d) => !op.conferidas?.includes(String(d)) && !corrigidos.some((campo) => duvidaDe(campo, String(d))),
+    )
+    if (!restantes.length) delete livro.revisar
+    else if (restantes.length < atuais.length) livro.revisar = restantes
+  }
+  if (op.pesquisar) {
+    const { naoEncontrados: _, data: __, ...resto } = objeto(livro.pesquisa) ? livro.pesquisa : {}
+    livro.pesquisa = { ...resto, estado: 'pendente' }
+  }
+  return livro
+}
+
+/**
+ * Aplica uma operação sobre a versão mais recente da base, sem tocar nos outros livros.
+ * Repetir a mesma operação não muda nada: a resposta do GitHub pode se perder depois de gravar.
+ * Devolve `null` se o livro a editar não existe mais.
+ */
+export function aplicar(livros: LivroCru[], op: Operacao): LivroCru[] | null {
+  const i = livros.findIndex((l) => l.id === op.livroId)
+  if (op.tipo === 'adicionar') return i >= 0 ? livros : [...livros, op.livro as unknown as LivroCru]
+  if (op.tipo === 'remover') return i >= 0 ? livros.toSpliced(i, 1) : livros
+  if (i < 0) return null
+  const editado = editar(livros[i]!, op)
+  return JSON.stringify(editado) === JSON.stringify(livros[i]) ? livros : livros.with(i, editado)
+}
+
+const VERBOS = { adicionar: 'Adiciona', editar: 'Edita', remover: 'Remove' } as const
+export const mensagemDoCommit = (op: Operacao) => `${VERBOS[op.tipo]}: ${op.titulo}`
+
+/** O que a alteração faz, para a pessoa reconhecê-la na lista de pendentes. */
+export function detalheDaOperacao(op: Operacao): string {
+  if (op.tipo === 'adicionar') return 'Livro novo'
+  if (op.tipo === 'remover') return 'Exclusão'
+  return [
+    ...Object.keys(op.mudancas).map(nomeDoCampo),
+    ...(op.conferidas ?? []).map((d) => `Conferido: ${d}`),
+    ...(op.pesquisar ? ['Pedido de pesquisa'] : []),
+  ].join(', ')
+}
+
+/** A pesquisa do Claude é pedida em livro novo e em "Pesquisar de novo". */
+export const pedePesquisa = (op: Operacao) =>
+  (op.tipo === 'adicionar' && op.livro.pesquisa?.estado === 'pendente') || (op.tipo === 'editar' && op.pesquisar === true)
