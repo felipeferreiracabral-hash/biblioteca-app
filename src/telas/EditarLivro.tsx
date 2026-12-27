@@ -3,8 +3,11 @@ import { Aviso } from '../componentes/Aviso.tsx'
 import { Barra } from '../componentes/Barra.tsx'
 import { CampoDeEscolha, CampoDeLista, CampoDeTexto } from '../componentes/Campos.tsx'
 import { Capa } from '../componentes/Capa.tsx'
+import { Icone } from '../componentes/Icone.tsx'
+import { Leitor } from '../componentes/Leitor.tsx'
 import { Ligacao } from '../componentes/Ligacao.tsx'
 import { obterVocabulario, registrar, useAcervo } from '../dados/acervo.ts'
+import { buscarPorIsbn, type Achado } from '../dados/catalogos.ts'
 import { prepararFoto } from '../dados/foto.ts'
 import type { Vocabulario } from '../dados/github.ts'
 import {
@@ -12,14 +15,18 @@ import {
   dataDeHoje,
   diferencas,
   errosDe,
+  fontesUsadas,
   livroNovo,
   paraFormulario,
   parecido,
+  preencher,
+  semDadosDeOutroLivro,
   valoresUsados,
   type Campo,
   type CampoDeLista as ListaDoFormulario,
   type Formulario,
 } from '../dominio/formulario.ts'
+import { normalizarIsbn } from '../dominio/isbn.ts'
 import type { Livro } from '../dominio/livro.ts'
 import { FORMATOS, maiuscula, nomeDoCampo, nomeDoIdioma } from '../dominio/rotulos.ts'
 import { guardarRascunho, lerRascunho } from '../rascunho.ts'
@@ -58,9 +65,18 @@ function Editor({ livro }: { livro?: Livro }) {
   const [antes] = useState(() => paraFormulario(livro))
   const [rascunho, setRascunho] = useState(() => lerRascunho(chave))
   const [form, setForm] = useState<Formulario>(() => {
-    const { foto: _, ...campos } = rascunho ?? {}
+    const { foto: _, achado: __, ...campos } = rascunho ?? {}
     return { ...antes, ...campos }
   })
+  const [lendo, setLendo] = useState(false)
+  const [busca, setBusca] = useState<{ buscando: boolean; mensagem: string; isbn: string; encontrado?: string | undefined }>()
+  const pedido = useRef<AbortController>(undefined)
+  /** Formulário mais recente, para a resposta da busca não desfazer o que foi digitado enquanto ela não vinha. */
+  const atual = useRef(form)
+  const achado = useRef<Achado | undefined>(rascunho?.achado)
+  const temFoto = useRef(false)
+  /** Texto ainda não confirmado em um campo de lista. */
+  const digitando = useRef<{ campo?: ListaDoFormulario; texto: string }>({ texto: '' })
   const [foto, setFoto] = useState<{ imagem: Blob; endereco: string }>()
   const [semCapa, setSemCapa] = useState(false)
   const [preparando, setPreparando] = useState(false)
@@ -68,7 +84,7 @@ function Editor({ livro }: { livro?: Livro }) {
   const [falha, setFalha] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [detalhes, setDetalhes] = useState(
-    () => livro !== undefined || Object.keys(rascunho ?? {}).some((c) => c !== 'foto' && !PRINCIPAIS.includes(c as Campo)),
+    () => livro !== undefined || Object.keys(rascunho ?? {}).some((c) => c !== 'foto' && c !== 'achado' && !PRINCIPAIS.includes(c as Campo)),
   )
   const [vocabulario, setVocabulario] = useState<Vocabulario>()
   const formulario = useRef<HTMLFormElement>(null)
@@ -78,6 +94,7 @@ function Editor({ livro }: { livro?: Livro }) {
     void obterVocabulario().then((v) => montado && setVocabulario(v))
     return () => void (montado = false)
   }, [])
+  useEffect(() => () => pedido.current?.abort(), [])
   useEffect(() => () => void (foto && URL.revokeObjectURL(foto.endereco)), [foto])
 
   const livros = useMemo(() => [...porId.values()], [porId])
@@ -96,17 +113,67 @@ function Editor({ livro }: { livro?: Livro }) {
   )
   const repetido = useMemo(() => parecido(livros, form, livro?.id), [livros, form, livro])
 
-  /** A foto é grande para o rascunho: ele só lembra que havia uma, para avisar. */
-  function lembrar(atual: Formulario, comFoto: boolean) {
-    const mudados = CAMPOS.filter((c) => JSON.stringify(atual[c]) !== JSON.stringify(antes[c]))
-    guardarRascunho(chave, { ...escolher(atual, mudados), ...(comFoto ? { foto: true } : {}) })
+  /** A foto é grande para o rascunho: ele só lembra que havia uma, para avisar. Lê tudo das referências, que não envelhecem. */
+  function lembrar() {
+    const novo = { ...atual.current }
+    const { campo, texto } = digitando.current
+    if (campo && texto.trim()) novo[campo] = [...novo[campo], texto]
+    const mudados = CAMPOS.filter((c) => JSON.stringify(novo[c]) !== JSON.stringify(antes[c]))
+    guardarRascunho(chave, {
+      ...escolher(novo, mudados),
+      ...(temFoto.current ? { foto: true } : {}),
+      ...(achado.current && mudados.length ? { achado: achado.current } : {}),
+    })
   }
 
   function mudar(campo: Campo, valor: string | string[]) {
-    const novo = { ...form, [campo]: valor }
-    setForm(novo)
-    lembrar(novo, foto !== undefined)
+    if (campo === digitando.current.campo) digitando.current = { texto: '' }
+    const certo = semDadosDeOutroLivro({ ...atual.current, [campo]: valor }, achado.current)
+    atual.current = certo.form
+    achado.current = certo.achado
+    setForm(certo.form)
+    lembrar()
     if (erros[campo]) setErros({ ...erros, [campo]: undefined })
+  }
+
+  async function buscarDados(isbn: string) {
+    pedido.current?.abort()
+    const controle = new AbortController()
+    pedido.current = controle
+    setBusca({ buscando: true, mensagem: 'Procurando os dados do livro…', isbn })
+    const resultado = await buscarPorIsbn(isbn, controle.signal)
+    if (controle.signal.aborted) return
+    // A pessoa mudou o ISBN durante a busca: estes dados são de outro livro.
+    if (normalizarIsbn(atual.current.isbn) !== isbn) return setBusca(undefined)
+    const novos = resultado.situacao === 'achou' ? resultado.achado : undefined
+    let preenchidos: Partial<Formulario> = {}
+    // Sem resposta, o que uma busca anterior do mesmo livro trouxe continua valendo.
+    if (novos) {
+      const preenchido = preencher(atual.current, novos.campos, achado.current?.campos, usados)
+      preenchidos = preenchido.preenchidos
+      atual.current = preenchido.form
+      achado.current = { ...novos, campos: preenchidos }
+      setForm(preenchido.form)
+      setErros({})
+      setDetalhes(true)
+      lembrar()
+    }
+    setBusca({
+      buscando: false,
+      isbn,
+      encontrado: novos?.isbn,
+      mensagem: novos
+        ? `Dados encontrados. Confira com o livro antes de salvar.${novos.autoresIncertos && preenchidos.autores ? ' A lista de autores pode incluir quem traduziu ou organizou: retire quem não escreveu.' : ''}`
+        : resultado.situacao === 'nada'
+          ? 'Os catálogos não têm este livro. Digite o título, e o Claude procura o resto depois.'
+          : 'Não foi possível consultar os catálogos agora. Tente de novo, ou digite o título e salve.',
+    })
+  }
+
+  function receberCodigo(isbn: string) {
+    setLendo(false)
+    mudar('isbn', isbn)
+    void buscarDados(isbn)
   }
 
   async function receberFoto(arquivo: File | undefined) {
@@ -117,7 +184,8 @@ function Editor({ livro }: { livro?: Livro }) {
       const imagem = await prepararFoto(arquivo)
       setFoto({ imagem, endereco: URL.createObjectURL(imagem) })
       setSemCapa(false)
-      lembrar(form, true)
+      temFoto.current = true
+      lembrar()
     } catch {
       setFalha('Não foi possível abrir esta foto. Tente tirar outra ou escolher uma imagem JPEG.')
     } finally {
@@ -152,6 +220,10 @@ function Editor({ livro }: { livro?: Livro }) {
     const id = crypto.randomUUID()
     const novo = comClassificacao(livroNovo(form, id, dataDeHoje())) as Livro
     if (foto) novo.capa = caminhoDaCapa(id)
+    const fontes = achado.current && fontesUsadas(form, achado.current)
+    if (fontes) novo.fontes = fontes
+    // Sem correção da pessoa, fica a dúvida, que também permite à pesquisa do Claude corrigir a lista.
+    if (fontes?.autores && achado.current?.autoresIncertos) novo.revisar = ['confirmar o autor: a lista do catálogo pode incluir quem traduziu ou organizou']
     await registrar({ tipo: 'adicionar', livroId: id, titulo: novo.titulo, livro: novo, ...(foto ? { foto: foto.imagem } : {}) })
     guardarRascunho(chave, {})
     substituir(enderecoDoLivro(id))
@@ -191,7 +263,10 @@ function Editor({ livro }: { livro?: Livro }) {
     ...campo(nome),
     valores: form[nome],
     aoMudar: (v: string[]) => mudar(nome, v),
-    aoDigitar: (v: string) => lembrar(v.trim() ? { ...form, [nome]: [...form[nome], v] } : form, foto !== undefined),
+    aoDigitar: (v: string) => {
+      digitando.current = { campo: nome, texto: v }
+      lembrar()
+    },
   })
   const avisoDeRepetido = (motivo: 'isbn' | 'titulo') =>
     repetido?.motivo === motivo && (
@@ -202,6 +277,7 @@ function Editor({ livro }: { livro?: Livro }) {
         exemplar.
       </p>
     )
+  const isbnPronto = livro ? null : normalizarIsbn(form.isbn)
   const temCapa = !semCapa && livro?.capa
 
   return (
@@ -212,14 +288,18 @@ function Editor({ livro }: { livro?: Livro }) {
         {rascunho && (
           <div className="conferir" role="status">
             <p>
-              {Object.keys(rascunho).some((c) => c !== 'foto') && 'Recuperamos o que você tinha digitado. '}
+              {Object.keys(rascunho).some((c) => c !== 'foto' && c !== 'achado') && 'Recuperamos o que você tinha digitado. '}
               {rascunho.foto && 'A foto não foi guardada: escolha de novo.'}
             </p>
             <button
               type="button"
               className="botao-texto"
               onClick={() => {
+                pedido.current?.abort()
+                atual.current = antes
                 setForm(antes)
+                achado.current = undefined
+                setBusca(undefined)
                 setErros({})
                 setRascunho(undefined)
                 guardarRascunho(chave, {})
@@ -230,7 +310,32 @@ function Editor({ livro }: { livro?: Livro }) {
           </div>
         )}
         <form id="livro" ref={formulario} className="formulario" onSubmit={(e) => void salvar(e)} noValidate>
-          <CampoDeTexto {...texto('isbn')} inputMode="text" autoCapitalize="characters" ajuda={avisoDeRepetido('isbn')} />
+          {!livro && (
+            <button type="button" className="botao botao-leitor" onClick={() => setLendo(true)}>
+              <Icone nome="codigo" />
+              Escanear código de barras
+            </button>
+          )}
+          <CampoDeTexto
+            {...texto('isbn')}
+            inputMode="text"
+            autoCapitalize="characters"
+            ajuda={
+              <>
+                {avisoDeRepetido('isbn')}
+                {!livro && (
+                  <p className="nota" role="status">
+                    {busca && (busca.buscando || busca.isbn === isbnPronto) ? busca.mensagem : ''}
+                  </p>
+                )}
+                {isbnPronto && !busca?.buscando && busca?.encontrado !== isbnPronto && (
+                  <button type="button" className="botao-texto" onClick={() => void buscarDados(isbnPronto)}>
+                    {busca?.isbn === isbnPronto ? 'Procurar de novo' : 'Procurar os dados deste ISBN'}
+                  </button>
+                )}
+              </>
+            }
+          />
           <CampoDeTexto {...texto('titulo')} ajuda={avisoDeRepetido('titulo')} />
           <CampoDeTexto {...texto('editora')} sugestoes={usados.editoras} autoCapitalize="words" />
           <CampoDeTexto {...texto('paginas')} inputMode="numeric" />
@@ -272,7 +377,8 @@ function Editor({ livro }: { livro?: Livro }) {
                 <button type="button" className="botao-texto" onClick={() => {
                   if (!foto) return setSemCapa(true)
                   setFoto(undefined)
-                  lembrar(form, false)
+                  temFoto.current = false
+                  lembrar()
                 }}>
                   Retirar a foto
                 </button>
@@ -320,6 +426,7 @@ function Editor({ livro }: { livro?: Livro }) {
             </div>
           </details>
         </form>
+        {lendo && <Leitor aoLer={receberCodigo} aoFechar={() => setLendo(false)} />}
       </main>
       <footer className="rodape">
         {falha && (

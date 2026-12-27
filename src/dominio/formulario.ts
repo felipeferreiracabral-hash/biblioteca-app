@@ -116,6 +116,49 @@ export function livroNovo(f: Formulario, id: string, hoje: string): Livro {
   }
 }
 
+/**
+ * Troca o que a busca anterior preencheu pelo que a nova achou. O que a pessoa digitou ou corrigiu fica.
+ * Nomes já usados no acervo mantêm a grafia dele.
+ */
+export function preencher(
+  f: Formulario,
+  novos: Partial<Formulario>,
+  anteriores: Partial<Formulario> = {},
+  conhecidos: { editoras?: string[]; pessoas?: string[] } = {},
+): { form: Formulario; preenchidos: Partial<Formulario> } {
+  const form: Record<string, string | string[]> = { ...f }
+  for (const [campo, valor] of Object.entries(anteriores))
+    if (igual(form[campo], valor)) form[campo] = Array.isArray(valor) ? [] : ''
+  const comoNoAcervo = (nome: string, usados: string[] = []) => usados.find((u) => normalizar(u) === normalizar(nome)) ?? nome
+  const preenchidos: Record<string, string | string[]> = {}
+  for (const [campo, bruto] of Object.entries(novos)) {
+    if (form[campo]?.length) continue
+    const valor = Array.isArray(bruto)
+      ? bruto.map((n) => comoNoAcervo(n, conhecidos.pessoas))
+      : campo === 'editora'
+        ? comoNoAcervo(bruto, conhecidos.editoras)
+        : bruto
+    form[campo] = preenchidos[campo] = valor
+  }
+  return { form: form as unknown as Formulario, preenchidos }
+}
+
+/** Com outro ISBN, os dados que a busca trouxe são de outro livro e saem do formulário na mesma hora. */
+export function semDadosDeOutroLivro<A extends { isbn: string; campos: Partial<Formulario> }>(
+  f: Formulario,
+  achado: A | undefined,
+): { form: Formulario; achado: A | undefined } {
+  if (!achado || normalizarIsbn(f.isbn) === achado.isbn) return { form: f, achado }
+  return { form: preencher(f, {}, achado.campos).form, achado: undefined }
+}
+
+/** Fontes dos campos que a pessoa salvou como o catálogo os trouxe. */
+export function fontesUsadas(f: Formulario, achado: { isbn: string; campos: Partial<Formulario>; fontes: Partial<Record<Campo, string>> }) {
+  if (normalizarIsbn(f.isbn) !== achado.isbn) return undefined
+  const usadas = Object.entries(achado.fontes).filter(([c]) => achado.campos[c as Campo] && igual(f[c as Campo], achado.campos[c as Campo]))
+  return usadas.length ? Object.fromEntries(usadas) : undefined
+}
+
 /** Data do aparelho, e não a de Greenwich, que à noite já é a de amanhã. */
 export function dataDeHoje(agora = new Date()): string {
   const dois = (n: number) => String(n).padStart(2, '0')

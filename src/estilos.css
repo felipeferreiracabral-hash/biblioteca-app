@@ -794,6 +794,40 @@ div.frente {
   min-height: 2.75rem;
 }
 /* Cadastro e edição */
+.botao-leitor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+}
+.campo .nota:empty {
+  display: none;
+}
+.campo .botao-texto {
+  justify-self: start;
+}
+.leitor-visor {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+  border-radius: 0.75rem;
+  background: #000;
+}
+.leitor video {
+  display: block;
+  width: 100%;
+  height: min(26rem, 55vh);
+  object-fit: cover;
+}
+/* Moldura que mostra onde pôr o código. */
+.leitor-visor::after {
+  content: '';
+  position: absolute;
+  inset: 30% 8%;
+  border: 2px solid var(--marfim);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 100rem rgb(0 0 0 / 0.35);
+}
 .editor {
   padding-bottom: 8rem;
 }
