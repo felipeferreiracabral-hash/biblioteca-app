@@ -81,6 +81,9 @@ export const enderecoDosFiltros = (c: Consulta) => {
 }
 export const ENDERECO_DO_NOVO = '#/novo'
 export const enderecoDeEdicao = (id: string) => `#/livro/${encodeURIComponent(id)}/editar`
+export const ENDERECO_DO_DIARIO = '#/diario'
+export const enderecoDaAnotacao = (livroId: string, id?: string) =>
+  `#/livro/${encodeURIComponent(livroId)}/anotacao${id ? `/${encodeURIComponent(id)}` : ''}`
 export const enderecoDoLivro = (id: string) => `#/livro/${encodeURIComponent(id)}`
 
 /** Cada letra atualiza o endereço, mas só o começo da busca cria um passo para o voltar. */

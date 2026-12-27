@@ -2,12 +2,15 @@ import { useRef, useState, type CSSProperties, type ReactNode, type RefObject } 
 import { Aviso } from '../componentes/Aviso.tsx'
 import { Barra } from '../componentes/Barra.tsx'
 import { SituacaoDoEnvio, useRegistrar } from '../componentes/Envio.tsx'
+import { DiarioDoLivro, PaginaAtual } from '../componentes/Leituras.tsx'
 import { Ligacao } from '../componentes/Ligacao.tsx'
 import { LivroDePe } from '../componentes/LivroDePe.tsx'
 import { useAcervo } from '../dados/acervo.ts'
 import { useCapa, type Foto } from '../dados/capas.ts'
 import { dia } from '../datas.ts'
 import { alternarOpcao, CONSULTA_VAZIA, type ChaveFaceta } from '../dominio/filtros.ts'
+import { leituraAberta, mudarSituacao, type MudancaDoDiario } from '../dominio/diario.ts'
+import { dataDeHoje } from '../dominio/formulario.ts'
 import type { Livro, Status } from '../dominio/livro.ts'
 import { faixaPara, paletaDoLivro, tintaSobre } from '../dominio/marcador.ts'
 import { FORMATOS, maiuscula, nomeDaNota, nomeDoCampo, nomeDoIdioma, numero, STATUS } from '../dominio/rotulos.ts'
@@ -100,6 +103,17 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
   const [excluindo, setExcluindo] = useState(false)
   const alterar = (mudancas: Partial<Record<keyof Livro, unknown>>) =>
     registrar({ tipo: 'editar', livroId: l.id, titulo: l.titulo, mudancas })
+  // Dois toques seguidos em "Lendo" não podem criar duas leituras.
+  const anotando = useRef(false)
+  const anotar = async (mudanca: MudancaDoDiario) => {
+    if (anotando.current) return false
+    anotando.current = true
+    try {
+      return await registrar({ tipo: 'editar', livroId: l.id, titulo: l.titulo, ...mudanca })
+    } finally {
+      anotando.current = false
+    }
+  }
   const naoEncontrados = l.pesquisa?.naoEncontrados ?? []
 
   return (
@@ -120,12 +134,13 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
               key={valor}
               type="button"
               aria-pressed={l.status === valor}
-              onClick={() => l.status !== valor && void alterar({ status: valor })}
+              onClick={() => l.status !== valor && void anotar(mudarSituacao(l, valor, dataDeHoje(), crypto.randomUUID()))}
             >
               {nome}
             </button>
           ))}
         </div>
+        {l.status === 'lendo' && <PaginaAtual key={leituraAberta(l)?.pagina} livro={l} anotar={anotar} />}
         <label className="nota-do-livro">
           <span>Minha nota</span>
           <select value={l.nota ?? ''} onChange={(e) => void alterar({ nota: e.target.value ? Number(e.target.value) : null })}>
@@ -177,6 +192,8 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
           </ul>
         </section>
       )}
+
+      <DiarioDoLivro livro={l} anotar={anotar} />
 
       <dl className="dados">
         {preenchidos.map(([campo, valor]) => (

@@ -9,16 +9,16 @@ export type Rascunho = Partial<Formulario> & { foto?: true; achado?: Achado }
 
 const PREFIXO = 'biblioteca-pessoal:rascunho:'
 
-export function lerRascunho(chave: string): Rascunho | undefined {
+export function lerRascunho<T = Rascunho>(chave: string): T | undefined {
   try {
     const guardado = sessionStorage.getItem(PREFIXO + chave)
-    return guardado ? (JSON.parse(guardado) as Rascunho) : undefined
+    return guardado ? (JSON.parse(guardado) as T) : undefined
   } catch {
     return undefined
   }
 }
 
-export function guardarRascunho(chave: string, campos: Rascunho): void {
+export function guardarRascunho(chave: string, campos: object): void {
   try {
     if (Object.keys(campos).length) sessionStorage.setItem(PREFIXO + chave, JSON.stringify(campos))
     else sessionStorage.removeItem(PREFIXO + chave)
