@@ -1,8 +1,10 @@
 import type { Livro } from '../dominio/livro.ts'
+import type { Operacao } from '../dominio/operacoes.ts'
+import type { Vocabulario } from './github.ts'
 
 /** Cópia local no aparelho. A chave de acesso fica aqui e em nenhum outro lugar. */
 const NOME = 'biblioteca-pessoal'
-const VERSAO = 1
+const VERSAO = 2
 
 export interface Acesso {
   dono: string
@@ -23,8 +25,10 @@ export interface CapaGuardada {
 }
 
 interface Tabelas {
-  geral: { acesso: Acesso; copia: CopiaLocal }
+  geral: { acesso: Acesso; copia: CopiaLocal; vocabulario: Vocabulario }
   capas: Record<string, CapaGuardada>
+  /** Alterações que o GitHub ainda não confirmou. Cada uma é um registro, para duas abas não se atropelarem. */
+  fila: Record<string, Operacao>
 }
 
 let abertura: Promise<IDBDatabase> | undefined
@@ -33,8 +37,8 @@ function abrir(): Promise<IDBDatabase> {
   abertura ??= new Promise<IDBDatabase>((resolver, recusar) => {
     const pedido = indexedDB.open(NOME, VERSAO)
     pedido.onupgradeneeded = () => {
-      pedido.result.createObjectStore('geral')
-      pedido.result.createObjectStore('capas')
+      for (const tabela of ['geral', 'capas', 'fila'])
+        if (!pedido.result.objectStoreNames.contains(tabela)) pedido.result.createObjectStore(tabela)
     }
     pedido.onsuccess = () => {
       const banco = pedido.result
@@ -77,11 +81,18 @@ export const gravar = <T extends keyof Tabelas, C extends keyof Tabelas[T] & str
   valor: Tabelas[T][C],
 ) => transacao(tabela, 'readwrite', (t) => t.put(valor, chave))
 
+export const apagar = <T extends keyof Tabelas>(tabela: T, chave: keyof Tabelas[T] & string) =>
+  transacao(tabela, 'readwrite', (t) => t.delete(chave))
+
+/** Na ordem das chaves, que na fila é a ordem de criação. */
+export const lerFila = () => transacao<Operacao[]>('fila', 'readonly', (t) => t.getAll())
+
 const limpar = (tabela: keyof Tabelas) => transacao(tabela, 'readwrite', (t) => t.clear())
 
 export async function apagarTudo(): Promise<void> {
   await limpar('geral')
   await limpar('capas')
+  await limpar('fila')
 }
 
 export const apagarCapas = () => limpar('capas')

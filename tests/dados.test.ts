@@ -27,7 +27,7 @@ const responder = async (url: string, init: RequestInit) => {
   return new Response('{}', { status: 404 })
 }
 
-const publicar = (sha: string, livros = LIVROS) => (github = { sha, texto: serializarBase(livros), status: 200 })
+const publicar = (sha: string, livros = LIVROS) => (github = { sha, texto: serializarBase({ versao: 1, livros }), status: 200 })
 
 beforeEach(async () => {
   pedidos = []

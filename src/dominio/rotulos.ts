@@ -14,6 +14,8 @@ const nomesDeIdioma = new Intl.DisplayNames('pt-BR', { type: 'language', fallbac
 export const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
 
 export function nomeDoIdioma(codigo: string): string {
+  // Falta nos nomes que alguns navegadores trazem.
+  if (codigo === 'grc') return 'Grego antigo'
   try {
     return maiuscula(nomesDeIdioma.of(codigo) ?? codigo)
   } catch {
@@ -53,6 +55,9 @@ const CAMPOS: Partial<Record<keyof Livro, string>> = {
   genero: 'Gênero',
   assuntos: 'Assuntos',
   cdd: 'CDD',
+  status: 'Leitura',
+  nota: 'Nota',
+  exemplares: 'Exemplares',
 }
 
 export const nomeDoCampo = (campo: string) => CAMPOS[campo as keyof Livro] ?? campo

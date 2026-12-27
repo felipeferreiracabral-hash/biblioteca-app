@@ -1,11 +1,12 @@
 import { livroParaConsulta } from '../dominio/leitura.ts'
-import type { Base, Livro } from '../dominio/livro.ts'
+import { serializarBase, type Livro } from '../dominio/livro.ts'
+import type { LivroCru } from '../dominio/operacoes.ts'
 import type { Acesso } from './banco.ts'
 
 const API = 'https://api.github.com'
 export const REPOSITORIO = 'biblioteca-dados'
 
-export type TipoDeErro = 'chave' | 'permissao' | 'nao-encontrado' | 'limite' | 'sem-internet' | 'servidor' | 'base'
+export type TipoDeErro = 'chave' | 'permissao' | 'nao-encontrado' | 'limite' | 'sem-internet' | 'servidor' | 'base' | 'conflito' | 'recusado'
 
 /** Falha com motivo conhecido. A mensagem é mostrada à pessoa e nunca contém a chave. */
 export class ErroDeAcesso extends Error {
@@ -27,8 +28,11 @@ async function buscar(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
+const endereco = (acesso: Acesso, caminho: string) =>
+  `${API}/repos/${encodeURIComponent(acesso.dono)}/${REPOSITORIO}/${caminho}`
+
 async function pedir(acesso: Acesso, caminho: string, tipo: string, sinal?: AbortSignal, etag?: string) {
-  const url = `${API}/repos/${encodeURIComponent(acesso.dono)}/${REPOSITORIO}/${caminho}`
+  const url = endereco(acesso, caminho)
   const cabecalhos = { Accept: tipo, Authorization: `Bearer ${acesso.chave}` }
   const init: RequestInit = { cache: 'no-store', headers: cabecalhos, ...(sinal ? { signal: sinal } : {}) }
   let resposta: Response
@@ -45,6 +49,29 @@ async function pedir(acesso: Acesso, caminho: string, tipo: string, sinal?: Abor
   throw erroDaResposta(resposta)
 }
 
+/** Envia uma gravação. O corpo leva os dados; a chave vai só no cabeçalho. */
+async function enviar(acesso: Acesso, metodo: 'PUT' | 'POST', caminho: string, dados: object, sinal?: AbortSignal) {
+  const resposta = await buscar(endereco(acesso, caminho), {
+    method: metodo,
+    cache: 'no-store',
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${acesso.chave}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(dados),
+    ...(sinal ? { signal: sinal } : {}),
+  })
+  if (resposta.ok) return resposta
+  if (resposta.status === 409) throw new ErroDeAcesso('conflito', 'Os livros mudaram no GitHub durante o envio. Vamos tentar de novo.')
+  if (resposta.status === 413 || resposta.status === 422)
+    throw new ErroDeAcesso('recusado', `O GitHub recusou esta alteração (${resposta.status}).`)
+  const erro = erroDaResposta(resposta)
+  if (erro.tipo === 'permissao')
+    throw new ErroDeAcesso('permissao', 'A chave não tem permissão para gravar. No GitHub, ponha Contents em Read and write.')
+  throw erro
+}
+
 function erroDaResposta(r: Response): ErroDeAcesso {
   if (r.status === 401) return new ErroDeAcesso('chave', 'O GitHub não aceitou a chave de acesso. Ela pode ter vencido.')
   if (r.status === 429 || (r.status === 403 && (r.headers.get('X-RateLimit-Remaining') === '0' || r.headers.has('Retry-After'))))
@@ -59,10 +86,16 @@ function erroDaResposta(r: Response): ErroDeAcesso {
   return new ErroDeAcesso('servidor', `O GitHub respondeu com erro (${r.status}). Tente de novo mais tarde.`)
 }
 
-function lerBase(texto: string): Livro[] {
-  let base: Partial<Base> | null
+/** Base com todos os campos originais, para gravar sem perder nada. */
+export interface BaseCrua {
+  versao: 1
+  livros: LivroCru[]
+}
+
+function lerBase(texto: string): BaseCrua {
+  let base: Partial<BaseCrua> | null
   try {
-    base = JSON.parse(texto) as Partial<Base> | null
+    base = JSON.parse(texto) as Partial<BaseCrua> | null
   } catch {
     throw new ErroDeAcesso('base', 'O arquivo livros.json está com erro e não pôde ser lido.')
   }
@@ -72,8 +105,10 @@ function lerBase(texto: string): Livro[] {
     throw new ErroDeAcesso('base', 'O arquivo livros.json não está no formato esperado.')
   const ruim = base.livros.findIndex((l) => !l || typeof l.id !== 'string' || typeof l.titulo !== 'string')
   if (ruim >= 0) throw new ErroDeAcesso('base', `O livro número ${ruim + 1} de livros.json está sem id ou título.`)
-  return base.livros.map((l) => livroParaConsulta({ ...l }))
+  return base as BaseCrua
 }
+
+export const paraConsulta = (livros: LivroCru[]): Livro[] => livros.map((l) => livroParaConsulta({ ...l }))
 
 export interface BaseBaixada {
   livros: Livro[]
@@ -95,14 +130,76 @@ export async function baixarBase(
     conhecida?.etag,
   )
   if (arquivo.status === 304) return null
-  const { sha } = (await corpo(() => arquivo.json(), sinal)) as { sha?: string }
-  if (!sha) throw new ErroDeAcesso('base', 'O GitHub não informou a versão de livros.json.')
+  const sha = await lerSha(arquivo, sinal)
   if (sha === conhecida?.sha) return null
-  // O conteúdo vem pelo sha: assim os dois correspondem sempre, e não há o limite de 1 MB.
-  const conteudo = await pedir(acesso, `git/blobs/${sha}`, 'application/vnd.github.raw+json', sinal)
   const etag = arquivo.headers.get('ETag')
-  return { livros: lerBase(await corpo(() => conteudo.text(), sinal)), sha, ...(etag ? { etag } : {}) }
+  return { livros: paraConsulta((await baixarPeloSha(acesso, sha, sinal)).livros), sha, ...(etag ? { etag } : {}) }
 }
+
+async function lerSha(arquivo: Response, sinal?: AbortSignal): Promise<string> {
+  const { sha } = (await corpo(() => arquivo.json(), sinal)) as { sha?: string }
+  if (!sha) throw new ErroDeAcesso('base', 'O GitHub não informou a versão do arquivo.')
+  return sha
+}
+
+/** O conteúdo vem pelo sha: assim os dois correspondem sempre, e não há o limite de 1 MB. */
+async function baixarPeloSha(acesso: Acesso, sha: string, sinal?: AbortSignal): Promise<BaseCrua> {
+  const conteudo = await pedir(acesso, `git/blobs/${sha}`, 'application/vnd.github.raw+json', sinal)
+  return lerBase(await corpo(() => conteudo.text(), sinal))
+}
+
+export async function baixarBaseCrua(acesso: Acesso, sinal?: AbortSignal): Promise<{ base: BaseCrua; sha: string }> {
+  const sha = await lerSha(await pedir(acesso, 'contents/livros.json', 'application/vnd.github.object+json', sinal), sinal)
+  return { base: await baixarPeloSha(acesso, sha, sinal), sha }
+}
+
+/** `btoa` só aceita bytes: o texto vira UTF-8 antes, para os acentos chegarem inteiros. */
+export function paraBase64(bytes: Uint8Array): string {
+  let texto = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) texto += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(texto)
+}
+
+async function gravarArquivo(acesso: Acesso, caminho: string, mensagem: string, bytes: Uint8Array, sha?: string, sinal?: AbortSignal) {
+  const dados = { message: mensagem, content: paraBase64(bytes), ...(sha ? { sha } : {}) }
+  const resposta = await enviar(acesso, 'PUT', `contents/${codificar(caminho)}`, dados, sinal)
+  // A gravação já valeu. Se a resposta não puder ser lida, a próxima atualização descobre o sha.
+  const { content } = (await resposta.json().catch(() => ({}))) as { content?: { sha?: string } }
+  return content?.sha
+}
+
+/** Grava a base sobre a versão `sha`. Se ela mudou no GitHub, falha com `conflito` e nada é sobrescrito. */
+export const gravarBase = (acesso: Acesso, base: BaseCrua, sha: string, mensagem: string, sinal?: AbortSignal) =>
+  gravarArquivo(acesso, 'livros.json', mensagem, new TextEncoder().encode(serializarBase(base)), sha, sinal)
+
+export async function gravarCapa(acesso: Acesso, caminho: string, foto: Blob, mensagem: string, sinal?: AbortSignal) {
+  let sha: string | undefined
+  try {
+    sha = await lerSha(await pedir(acesso, `contents/${codificar(caminho)}`, 'application/vnd.github.object+json', sinal), sinal)
+  } catch (erro) {
+    if (!(erro instanceof ErroDeAcesso) || erro.tipo !== 'nao-encontrado') throw erro
+  }
+  await gravarArquivo(acesso, caminho, mensagem, new Uint8Array(await foto.arrayBuffer()), sha, sinal)
+}
+
+/** Aciona a tarefa do Claude em `biblioteca-dados`, que fecha a issue pelo título. */
+export const abrirIssue = (acesso: Acesso, titulo: string, livroId: string, sinal?: AbortSignal) =>
+  enviar(acesso, 'POST', 'issues', { title: `Completar: ${titulo}`, body: `Livro ${livroId}, pelo aplicativo.` }, sinal)
+
+export interface Vocabulario {
+  generos: string[]
+  assuntos: Record<string, string>
+}
+
+export async function baixarVocabulario(acesso: Acesso, sinal?: AbortSignal): Promise<Vocabulario> {
+  const r = await pedir(acesso, 'contents/vocabulario.json', 'application/vnd.github.raw+json', sinal)
+  const v = (await corpo(() => r.json(), sinal)) as Partial<Vocabulario> | null
+  if (!Array.isArray(v?.generos) || typeof v.assuntos !== 'object' || !v.assuntos)
+    throw new ErroDeAcesso('base', 'O arquivo vocabulario.json não está no formato esperado.')
+  return { generos: v.generos, assuntos: v.assuntos }
+}
+
+const codificar = (caminho: string) => caminho.split('/').map(encodeURIComponent).join('/')
 
 /** A conexão também pode cair no meio do download. */
 async function corpo<T>(ler: () => Promise<T>, sinal?: AbortSignal): Promise<T> {
@@ -117,9 +214,8 @@ async function corpo<T>(ler: () => Promise<T>, sinal?: AbortSignal): Promise<T> 
 /** Devolve `null` se a imagem não existe no repositório. */
 export async function baixarCapa(acesso: Acesso, caminho: string, sinal?: AbortSignal): Promise<Blob | null> {
   if (!/^capas\/[^/]+$/.test(caminho)) return null
-  const endereco = caminho.split('/').map(encodeURIComponent).join('/')
   try {
-    const r = await pedir(acesso, `contents/${endereco}`, 'application/vnd.github.raw+json', sinal)
+    const r = await pedir(acesso, `contents/${codificar(caminho)}`, 'application/vnd.github.raw+json', sinal)
     const dados = await corpo(() => r.arrayBuffer(), sinal)
     return new Blob([dados], { type: tipoDaImagem(caminho) })
   } catch (erro) {

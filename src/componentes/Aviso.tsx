@@ -4,7 +4,35 @@ import { Icone } from './Icone.tsx'
 import { Ligacao } from './Ligacao.tsx'
 
 /** Explica por que os livros não foram atualizados. A consulta segue com a cópia do aparelho. */
-export function Aviso() {
+export function Aviso({ pendencias = true }: { pendencias?: boolean }) {
+  return (
+    <>
+      <Falha />
+      {pendencias && <Pendencias />}
+    </>
+  )
+}
+
+/** Alterações que ainda não chegaram ao GitHub e a confirmação de um livro excluído, que não tem mais tela. */
+function Pendencias() {
+  const { fila, salva, sincronizando } = useAcervo()
+  if (fila.length && !sincronizando)
+    return (
+      <p className="aviso-leve" role="status">
+        {fila.length === 1 ? '1 alteração pendente de envio.' : `${fila.length} alterações pendentes de envio.`}{' '}
+        <Ligacao para="#/configuracoes">Ver</Ligacao>
+      </p>
+    )
+  if (salva?.tipo === 'remover')
+    return (
+      <p className="aviso-leve" role="status">
+        “{salva.titulo}” foi excluído.
+      </p>
+    )
+  return null
+}
+
+function Falha() {
   const { erro, conferidaEm } = useAcervo()
   if (!erro) return null
   const copia = conferidaEm ? ` Você está vendo a cópia de ${momento(conferidaEm)}.` : ''

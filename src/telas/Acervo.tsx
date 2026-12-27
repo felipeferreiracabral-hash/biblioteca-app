@@ -17,7 +17,7 @@ import {
 import { comStatus, consultaDaEstante, mostraEstante, statusUnico } from '../dominio/estante.ts'
 import type { Livro, Status } from '../dominio/livro.ts'
 import { contarLivros, STATUS } from '../dominio/rotulos.ts'
-import { abrir, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir } from '../rota.ts'
+import { abrir, ENDERECO_DO_NOVO, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir } from '../rota.ts'
 import { limiteInicial, useRolagem } from '../rolagem.ts'
 
 const LOTE = 40
@@ -189,12 +189,18 @@ function CampoDeBusca({ consulta, filtros }: { consulta: Consulta; filtros: numb
         <Icone nome="filtros" />
         {filtros > 0 && <span className="contador">{filtros}</span>}
       </button>
+      {!digitando && !consulta.texto && (
+        <Ligacao para={ENDERECO_DO_NOVO} className="botao-icone botao-novo">
+          <Icone nome="mais" />
+          <span className="so-leitor">Cadastrar livro</span>
+        </Ligacao>
+      )}
     </form>
   )
 }
 
 function SemResultado({ consulta, temFiltros, vazia }: { consulta: Consulta; temFiltros: boolean; vazia: boolean }) {
-  if (vazia) return <p className="vazio">A base ainda não tem livros.</p>
+  if (vazia) return <p className="vazio">A base ainda não tem livros. Toque no botão de mais, embaixo, para cadastrar o primeiro.</p>
   const temBusca = consulta.texto.trim() !== ''
   return (
     <div className="vazio">

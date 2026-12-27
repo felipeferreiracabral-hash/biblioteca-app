@@ -19,7 +19,7 @@ const resultado = converter(registros, equivalencias)
 const existentes = existsSync(saida) ? (JSON.parse(readFileSync(saida, 'utf8')) as Base).livros : []
 const novos = somenteNovos(existentes, resultado.livros)
 
-writeFileSync(saida, serializarBase([...existentes, ...novos]))
+writeFileSync(saida, serializarBase({ versao: 1, livros: [...existentes, ...novos] }))
 writeFileSync(join(pastaDados, 'relatorio-importacao.md'), gerarRelatorio(registros, resultado))
 
 console.table(totais(registros, resultado.livros).map(([verificacao, csv, base]) => ({ verificacao, csv, base })))

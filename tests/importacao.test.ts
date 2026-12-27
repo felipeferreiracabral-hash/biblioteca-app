@@ -142,9 +142,9 @@ describe('saídas', () => {
   const resultado = converter(registros, equivalencias)
 
   it('ordena a base por id e é estável', () => {
-    const json = serializarBase(resultado.livros)
+    const json = serializarBase({ versao: 1, livros: resultado.livros })
     expect(JSON.parse(json).livros.map((l: { id: string }) => l.id)).toEqual(['1', '2'])
-    expect(serializarBase([...resultado.livros].reverse())).toBe(json)
+    expect(serializarBase({ versao: 1, livros: [...resultado.livros].reverse() })).toBe(json)
   })
 
   it('não altera livros que já estão na base', () => {

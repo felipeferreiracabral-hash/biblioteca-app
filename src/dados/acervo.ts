@@ -2,9 +2,21 @@ import { useSyncExternalStore } from 'react'
 import { indexar, type LivroIndexado } from '../dominio/busca.ts'
 import { ordenarPorTitulo } from '../dominio/filtros.ts'
 import type { Livro } from '../dominio/livro.ts'
-import { apagarCapas, apagarTudo, gravar, ler, type Acesso, type CopiaLocal } from './banco.ts'
-import { esquecerCapas } from './capas.ts'
-import { baixarBase, ErroDeAcesso, type BaseBaixada } from './github.ts'
+import { aplicar, mensagemDoCommit, pedePesquisa, type LivroCru, type NovaOperacao, type Operacao } from '../dominio/operacoes.ts'
+import { apagar, apagarCapas, apagarTudo, gravar, ler, lerFila, type Acesso, type CopiaLocal } from './banco.ts'
+import { desfazerCapa, esquecerCapas, trocarCapa } from './capas.ts'
+import {
+  abrirIssue,
+  baixarBase,
+  baixarBaseCrua,
+  baixarVocabulario,
+  ErroDeAcesso,
+  gravarBase,
+  gravarCapa,
+  paraConsulta,
+  type BaseBaixada,
+  type Vocabulario,
+} from './github.ts'
 
 export interface Estado {
   fase: 'abrindo' | 'sem-acesso' | 'pronto'
@@ -15,14 +27,22 @@ export interface Estado {
   conferidaEm?: number
   sincronizando: boolean
   erro?: ErroDeAcesso
+  /** Alterações que o GitHub ainda não confirmou, na ordem de envio. Os livros acima já as mostram. */
+  fila: Operacao[]
+  /** Última alteração confirmada pelo GitHub desde que o aplicativo abriu. */
+  salva?: Operacao
 }
 
-const INICIAL: Estado = { fase: 'abrindo', dono: '', indice: [], porId: new Map(), sincronizando: false }
+const INICIAL: Estado = { fase: 'abrindo', dono: '', indice: [], porId: new Map(), sincronizando: false, fila: [] }
 const INTERVALO = 5 * 60_000
+const TENTATIVAS = 6
 
 let estado = INICIAL
 let acesso: Acesso | undefined
 let copia: CopiaLocal | undefined
+/** Fila do aparelho, inclusive de outro usuário que já se conectou aqui. */
+let fila: Operacao[] = []
+let ultimoId = 0
 /** Cancela downloads em andamento ao esquecer o aparelho ou trocar a chave. */
 let sessao = new AbortController()
 let emAndamento: Promise<void> | undefined
@@ -30,6 +50,8 @@ let emAndamento: Promise<void> | undefined
 let conexao: { controle: AbortController; termino: Promise<void> } | undefined
 /** Avisa as outras abas abertas de que o aparelho foi esquecido. */
 let canal: BroadcastChannel | undefined
+/** Avisa as outras abas de que a fila ou a cópia mudaram. */
+let canalDaFila: BroadcastChannel | undefined
 let ultimaTentativa = 0
 const ouvintes = new Set<() => void>()
 
@@ -48,11 +70,20 @@ export const acessoAtual = () => acesso
 export const sinalDaSessao = () => sessao.signal
 export const useAcervo = () => useSyncExternalStore(assinar, lerEstado)
 
-const camposDaCopia = (c: CopiaLocal): Partial<Estado> => ({
-  indice: indexar(ordenarPorTitulo(c.livros)),
-  porId: new Map(c.livros.map((l) => [l.id, l])),
-  conferidaEm: c.conferidaEm,
-})
+const doDono = (op: Operacao) => op.dono.toLowerCase() === acesso?.dono.toLowerCase()
+
+/** Livros da cópia com as alterações da fila por cima. */
+function camposDaCopia(c: CopiaLocal | undefined): Partial<Estado> {
+  const minhas = fila.filter(doDono)
+  let livros = c?.livros ?? []
+  for (const op of minhas) livros = (aplicar(livros as unknown as LivroCru[], op) ?? livros) as unknown as Livro[]
+  return {
+    indice: indexar(ordenarPorTitulo(livros)),
+    porId: new Map(livros.map((l) => [l.id, l])),
+    fila: minhas,
+    ...(c ? { conferidaEm: c.conferidaEm } : {}),
+  }
+}
 
 const comoErro = (erro: unknown) =>
   erro instanceof ErroDeAcesso ? erro : new ErroDeAcesso('servidor', 'Algo deu errado ao atualizar os livros.')
@@ -60,7 +91,7 @@ const comoErro = (erro: unknown) =>
 /** Abre a cópia do aparelho primeiro e só depois procura novidades na internet. */
 export async function iniciar(): Promise<void> {
   try {
-    ;[acesso, copia] = await Promise.all([ler('geral', 'acesso'), ler('geral', 'copia')])
+    ;[acesso, copia, fila] = await Promise.all([ler('geral', 'acesso'), ler('geral', 'copia'), lerFila()])
   } catch {
     // Navegação anônima ou armazenamento bloqueado: segue sem cópia local.
   }
@@ -70,10 +101,11 @@ export async function iniciar(): Promise<void> {
   }
   let campos: Partial<Estado> = {}
   try {
-    if (copia) campos = camposDaCopia(copia)
+    if (copia || fila.length) campos = camposDaCopia(copia)
   } catch {
     // Cópia ilegível: baixa tudo de novo em vez de deixar a tela em branco.
     copia = undefined
+    campos = camposDaCopia(undefined)
   }
   mudar({ fase: 'pronto', dono: acesso.dono, ...campos })
   await sincronizar()
@@ -89,20 +121,186 @@ async function executar(): Promise<void> {
   const { signal } = sessao
   ultimaTentativa = Date.now()
   mudar({ sincronizando: true })
+  let erro: unknown
+  let enviou = false
   try {
-    const nova = await baixarBase(acesso, copia, signal)
-    if (signal.aborted) return
-    // Outra aba pode ter esquecido o aparelho: não regrava os livros depois disso.
-    if (!(await ler('geral', 'acesso').catch(() => acesso))) {
-      zerar()
-      return
+    enviou = await umaAbaPorVez(() => enviarFila(signal))
+  } catch (e) {
+    // A consulta não depende do envio: ainda vale procurar novidades.
+    erro = e
+  }
+  if (signal.aborted) return
+  try {
+    // Logo depois de gravar, o GitHub ainda pode devolver a versão anterior.
+    if (!enviou) {
+      const nova = await baixarBase(acesso, copia, signal)
+      if (signal.aborted) return
+      // Outra aba pode ter esquecido o aparelho: não regrava os livros depois disso.
+      if (!(await ler('geral', 'acesso').catch(() => acesso))) {
+        zerar()
+        return
+      }
+      if (signal.aborted) return
+      await guardar(nova)
     }
-    if (signal.aborted) return
-    await guardar(nova)
-    if (signal.aborted) return
-    mudar({ sincronizando: false, erro: undefined })
-  } catch (erro) {
-    if (!signal.aborted) mudar({ sincronizando: false, erro: comoErro(erro) })
+  } catch (e) {
+    erro ??= e
+  }
+  if (!signal.aborted) mudar({ sincronizando: false, erro: erro === undefined ? undefined : comoErro(erro) })
+}
+
+/** Uma gravação por vez, mesmo com o aplicativo aberto em duas abas. */
+const umaAbaPorVez = <T>(tarefa: () => Promise<T>): Promise<T> =>
+  typeof navigator !== 'undefined' && navigator.locks
+    ? (navigator.locks.request('biblioteca-pessoal:envio', tarefa) as Promise<T>)
+    : tarefa()
+
+/** Envia as alterações na ordem. A que não puder valer fica parada até a pessoa decidir, sem prender as outras. */
+async function enviarFila(sinal: AbortSignal): Promise<boolean> {
+  let enviou = false
+  await relerFila()
+  for (;;) {
+    sinal.throwIfAborted()
+    const parados = new Set<string>()
+    const op = fila.find((o) => {
+      if (!doDono(o)) return false
+      if (o.erro) parados.add(o.livroId)
+      return !parados.has(o.livroId)
+    })
+    if (!op || !acesso) return enviou
+    try {
+      await enviarOperacao(acesso, op, sinal)
+      enviou = true
+    } catch (erro) {
+      if (!(erro instanceof ErroDeAcesso) || erro.tipo !== 'recusado') throw erro
+      await trocarNaFila({ ...op, erro: erro.message })
+    }
+  }
+}
+
+async function enviarOperacao(comAcesso: Acesso, op: Operacao, sinal: AbortSignal): Promise<void> {
+  const caminho = op.tipo === 'adicionar' ? op.livro.capa : op.tipo === 'editar' ? op.mudancas.capa : undefined
+  if (op.foto && !op.fotoEnviada && typeof caminho === 'string') {
+    const { foto } = op
+    await insistir(() => gravarCapa(comAcesso, caminho, foto, `${mensagemDoCommit(op)} (capa)`, sinal), sinal)
+    op = { ...op, fotoEnviada: true }
+    await trocarNaFila(op)
+  }
+  const nova = await insistir(async () => {
+    const { base, sha } = await baixarBaseCrua(comAcesso, sinal)
+    const livros = aplicar(base.livros, op)
+    if (!livros) throw new ErroDeAcesso('recusado', 'Este livro foi removido da base em outro lugar.')
+    // Já estava gravado: a resposta de uma tentativa anterior se perdeu.
+    if (livros === base.livros) return { livros, sha }
+    return { livros, sha: await gravarBase(comAcesso, { ...base, livros }, sha, mensagemDoCommit(op), sinal) }
+  }, sinal)
+  // A partir daqui o GitHub já confirmou: a alteração sai da fila mesmo que o resto falhe.
+  copia = { livros: paraConsulta(nova.livros), sha: nova.sha ?? '', conferidaEm: Date.now() }
+  if (!sinal.aborted) await gravar('geral', 'copia', copia).catch(() => undefined)
+  await tirarDaFila(op)
+  if (sinal.aborted) return
+  mudar({ salva: op })
+  // Se falhar, a execução diária da tarefa encontra o livro pelo estado da pesquisa.
+  if (pedePesquisa(op)) await abrirIssue(comAcesso, op.titulo, op.livroId, sinal).catch(() => undefined)
+}
+
+/** Em conflito, relê a base e reaplica só esta operação. */
+async function insistir<T>(tentar: () => Promise<T>, sinal: AbortSignal): Promise<T> {
+  for (let n = 1; ; n++) {
+    try {
+      return await tentar()
+    } catch (erro) {
+      if (!(erro instanceof ErroDeAcesso) || erro.tipo !== 'conflito' || n === TENTATIVAS) throw erro
+      await new Promise((seguir) => setTimeout(seguir, n * espera))
+      sinal.throwIfAborted()
+    }
+  }
+}
+let espera = 500
+export const definirEspera = (ms: number) => void (espera = ms)
+
+// Fila
+
+async function relerFila() {
+  fila = await lerFila().catch(() => fila)
+}
+
+function mostrarFila() {
+  mudar(camposDaCopia(copia))
+  canalDaFila?.postMessage('mudou')
+}
+
+async function trocarNaFila(op: Operacao) {
+  await gravar('fila', op.id, op)
+  fila = fila.map((o) => (o.id === op.id ? op : o))
+  mostrarFila()
+}
+
+async function tirarDaFila(op: Operacao) {
+  // Se o aparelho não deixar apagar, a repetição não muda nada no GitHub.
+  await apagar('fila', op.id).catch(() => undefined)
+  fila = fila.filter((o) => o.id !== op.id)
+  mostrarFila()
+}
+
+/** Guarda a alteração no aparelho e tenta enviar. Só rejeita se nem o aparelho puder guardá-la. */
+export async function registrar(nova: NovaOperacao): Promise<void> {
+  if (!acesso) throw new ErroDeAcesso('chave', 'Conecte este aparelho antes de salvar.')
+  ultimoId = Math.max(Date.now(), ultimoId + 1)
+  const op = { ...nova, id: `${String(ultimoId).padStart(15, '0')}-${crypto.randomUUID()}`, dono: acesso.dono } as Operacao
+  try {
+    await gravar('fila', op.id, op)
+  } catch {
+    throw new ErroDeAcesso('servidor', 'O aparelho não deixou guardar a alteração. Confira o espaço livre e tente de novo.')
+  }
+  const caminho = op.tipo === 'adicionar' ? op.livro.capa : op.tipo === 'editar' ? op.mudancas.capa : undefined
+  if (op.foto && typeof caminho === 'string') await trocarCapa(caminho, op.foto).catch(() => undefined)
+  fila = [...fila.filter((o) => o.id !== op.id), op]
+  estado = { ...estado, salva: undefined }
+  mostrarFila()
+  enviarQuandoPuder()
+}
+
+/** Uma atualização em andamento pode já ter passado pela fila. */
+function enviarQuandoPuder() {
+  void (emAndamento ?? Promise.resolve()).then(() => {
+    if (temParaEnviar()) void sincronizar()
+  })
+}
+
+const temParaEnviar = () => fila.some((o) => doDono(o) && !o.erro)
+
+/** Desiste de uma alteração não enviada. Sem o cadastro, as outras alterações do mesmo livro não têm onde valer. */
+export async function descartar(op: Operacao): Promise<void> {
+  const saem = op.tipo === 'adicionar' ? fila.filter((o) => o.livroId === op.livroId) : [op]
+  for (const o of saem) {
+    await apagar('fila', o.id)
+    const caminho = o.tipo === 'adicionar' ? o.livro.capa : o.tipo === 'editar' ? o.mudancas.capa : undefined
+    if (o.foto && typeof caminho === 'string') await desfazerCapa(caminho)
+  }
+  fila = fila.filter((o) => !saem.includes(o))
+  mostrarFila()
+}
+
+export async function tentarDeNovo(): Promise<void> {
+  for (const op of fila.filter((o) => doDono(o) && o.erro)) {
+    const { erro: _, ...limpa } = op
+    await trocarNaFila(limpa as Operacao)
+  }
+  enviarQuandoPuder()
+}
+
+/** Gêneros e assuntos permitidos, do repositório privado. Sem internet, vale a última cópia. */
+export async function obterVocabulario(): Promise<Vocabulario | undefined> {
+  const { signal } = sessao
+  const guardado = await ler('geral', 'vocabulario').catch(() => undefined)
+  if (!acesso) return guardado
+  try {
+    const novo = await baixarVocabulario(acesso, signal)
+    if (!signal.aborted) await gravar('geral', 'vocabulario', novo).catch(() => undefined)
+    return novo
+  } catch {
+    return guardado
   }
 }
 
@@ -136,6 +334,7 @@ export function conectar(novo: Acesso): Promise<void> {
 
 async function executarConexao(novo: Acesso, sinal: AbortSignal): Promise<void> {
   const mesmoDono = acesso?.dono.toLowerCase() === novo.dono.toLowerCase()
+  const antes = copia
   const nova = await baixarBase(novo, mesmoDono ? copia : undefined, sinal)
   sinal.throwIfAborted()
   sessao.abort()
@@ -147,7 +346,9 @@ async function executarConexao(novo: Acesso, sinal: AbortSignal): Promise<void> 
   }
   sinal.throwIfAborted()
   acesso = novo
-  await guardar(nova)
+  await relerFila()
+  // Se uma gravação terminou durante o download, a cópia dela é mais nova.
+  await guardar(mesmoDono && copia !== antes ? null : nova)
   sinal.throwIfAborted()
   await gravar('geral', 'acesso', novo).catch(() => {
     throw new ErroDeAcesso('servidor', 'O navegador não deixou guardar a chave. Saia da navegação anônima e tente de novo.')
@@ -155,6 +356,8 @@ async function executarConexao(novo: Acesso, sinal: AbortSignal): Promise<void> 
   sinal.throwIfAborted()
   void navigator.storage?.persist?.().catch(() => undefined)
   mudar({ fase: 'pronto', dono: novo.dono, sincronizando: false, erro: undefined })
+  // Uma gravação pode ter terminado durante a troca: envia o que restou e confere a base.
+  if (temParaEnviar()) void sincronizar()
 }
 
 function zerar() {
@@ -163,6 +366,7 @@ function zerar() {
   sessao = new AbortController()
   acesso = undefined
   copia = undefined
+  fila = []
   esquecerCapas()
   estado = INICIAL
   mudar({ fase: 'sem-acesso' })
@@ -189,8 +393,21 @@ export async function esquecerAparelho(): Promise<void> {
 export function acompanharAparelho(): void {
   canal = new BroadcastChannel('biblioteca-pessoal')
   canal.onmessage = zerar
+  canalDaFila = new BroadcastChannel('biblioteca-pessoal:fila')
+  canalDaFila.onmessage = () => void relerAparelho()
   addEventListener('online', () => void sincronizar())
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - ultimaTentativa > INTERVALO) void sincronizar()
+    if (document.visibilityState === 'visible' && (temParaEnviar() || Date.now() - ultimaTentativa > INTERVALO)) void sincronizar()
   })
+  // O celular nem sempre avisa que a internet voltou.
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && temParaEnviar()) void sincronizar()
+  }, 60_000)
+}
+
+async function relerAparelho() {
+  if (!acesso) return
+  await relerFila()
+  copia = (await ler('geral', 'copia').catch(() => undefined)) ?? copia
+  if (acesso) mudar(camposDaCopia(copia))
 }

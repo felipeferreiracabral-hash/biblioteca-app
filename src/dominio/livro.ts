@@ -55,11 +55,10 @@ export interface Base {
   livros: Livro[]
 }
 
-/** Ordena por id e indenta, para que cada commit mostre só o que mudou. */
-export function serializarBase(livros: Livro[]): string {
-  const ordenados = [...livros].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const base: Base = { versao: 1, livros: ordenados }
-  return JSON.stringify(base, null, 2) + '\n'
+/** Ordena por id e indenta, para que cada commit mostre só o que mudou. Mantém o que mais houver na base. */
+export function serializarBase<T extends { id: string }>(base: { versao: 1; livros: T[] }): string {
+  const livros = [...base.livros].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return JSON.stringify({ ...base, livros }, null, 2) + '\n'
 }
 
 /** Livros importados que ainda não estão na base, comparando id e ISBN. */

@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { acessoAtual, sinalDaSessao, useAcervo } from './acervo.ts'
-import { gravar, ler } from './banco.ts'
+import { apagar, gravar, ler } from './banco.ts'
 import { corPredominante } from '../dominio/marcador.ts'
 import { baixarCapa } from './github.ts'
 
@@ -17,6 +17,8 @@ const fotos = new Map<string, Foto>()
 const inexistentes = new Set<string>()
 const pedidos = new Map<string, Promise<Foto | undefined>>()
 
+/** Muda quando uma capa é trocada, para as telas procurarem a nova. */
+let geracao = 0
 let ativas = 0
 const fila: (() => void)[] = []
 
@@ -37,6 +39,7 @@ async function naFila<T>(tarefa: () => Promise<T>): Promise<T> {
 async function baixar(caminho: string, sinal: AbortSignal): Promise<Blob | undefined> {
   const acesso = acessoAtual()
   if (!acesso) return undefined
+  const inicio = geracao
   try {
     const imagem = await naFila(() => baixarCapa(acesso, caminho, sinal))
     if (sinal.aborted) return undefined
@@ -44,7 +47,8 @@ async function baixar(caminho: string, sinal: AbortSignal): Promise<Blob | undef
       inexistentes.add(caminho)
       return undefined
     }
-    await gravar('capas', caminho, { imagem, baixadaEm: Date.now() }).catch(() => undefined)
+    // A pessoa pode ter trocado a foto durante o download: a dela é a que vale.
+    if (inicio === geracao) await gravar('capas', caminho, { imagem, baixadaEm: Date.now() }).catch(() => undefined)
     return imagem
   } catch {
     // Sem internet ou chave vencida: fica a capa guardada ou o marcador.
@@ -70,6 +74,7 @@ async function lerCor(imagem: Blob): Promise<string> {
 
 async function carregar(caminho: string): Promise<Foto | undefined> {
   const sinal = sinalDaSessao()
+  const inicio = geracao
   const guardada = await ler('capas', caminho).catch(() => undefined)
   if (sinal.aborted) return undefined
   // A capa guardada aparece na hora. Se for antiga, a nova vale na próxima abertura.
@@ -77,7 +82,7 @@ async function carregar(caminho: string): Promise<Foto | undefined> {
   const imagem = guardada?.imagem ?? (await baixar(caminho, sinal))
   if (sinal.aborted || !imagem) return undefined
   const cor = await lerCor(imagem)
-  if (sinal.aborted) return undefined
+  if (sinal.aborted || inicio !== geracao) return fotos.get(caminho)
   const foto = { endereco: URL.createObjectURL(imagem), cor }
   fotos.set(caminho, foto)
   return foto
@@ -86,10 +91,32 @@ async function carregar(caminho: string): Promise<Foto | undefined> {
 function obter(caminho: string): Promise<Foto | undefined> {
   let pedido = pedidos.get(caminho)
   if (!pedido) {
-    pedido = carregar(caminho).finally(() => pedidos.delete(caminho))
-    pedidos.set(caminho, pedido)
+    const novo = carregar(caminho).finally(() => pedidos.get(caminho) === novo && pedidos.delete(caminho))
+    pedido = novo
+    pedidos.set(caminho, novo)
   }
   return pedido
+}
+
+function largar(caminho: string) {
+  const foto = fotos.get(caminho)
+  if (foto) URL.revokeObjectURL(foto.endereco)
+  fotos.delete(caminho)
+  pedidos.delete(caminho)
+  inexistentes.delete(caminho)
+  geracao++
+}
+
+/** Mostra a foto nova na hora, antes de ela chegar ao GitHub. */
+export async function trocarCapa(caminho: string, imagem: Blob): Promise<void> {
+  await gravar('capas', caminho, { imagem, baixadaEm: Date.now() })
+  largar(caminho)
+}
+
+/** Descarta a cópia do aparelho. A capa volta a ser a que estiver no GitHub. */
+export async function desfazerCapa(caminho: string): Promise<void> {
+  await apagar('capas', caminho).catch(() => undefined)
+  largar(caminho)
 }
 
 export function esquecerCapas(): void {
@@ -119,6 +146,6 @@ export function useCapa(caminho: string | undefined, elemento: RefObject<HTMLEle
       montado = false
       observador.disconnect()
     }
-  }, [caminho, elemento, conferidaEm])
+  }, [caminho, elemento, conferidaEm, geracao])
   return caminho ? fotos.get(caminho) : undefined
 }
