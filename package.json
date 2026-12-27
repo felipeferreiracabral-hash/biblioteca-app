@@ -15,8 +15,7 @@
     "tipos": "tsc"
   },
   "devDependencies": {
-    "@fontsource-variable/alegreya": "^6.0.0",
-    "@fontsource/alegreya-sans": "^6.0.0",
+    "@fontsource-variable/open-sans": "^6.0.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

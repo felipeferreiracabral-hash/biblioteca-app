@@ -3,7 +3,7 @@ import { useCapa } from '../dados/capas.ts'
 import type { Livro } from '../dominio/livro.ts'
 import { corDaCapa, iniciais } from '../dominio/marcador.ts'
 
-/** Foto da capa ou, sem ela, uma encadernação desenhada com as iniciais do título. */
+/** Foto da capa ou, sem ela, uma capa desenhada com as iniciais do título. */
 export function Capa({ livro, grande = false }: { livro: Livro; grande?: boolean }) {
   const elemento = useRef<HTMLDivElement>(null)
   const endereco = useCapa(livro.capa, elemento)
