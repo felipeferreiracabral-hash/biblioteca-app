@@ -4,6 +4,7 @@ import { App } from './App.tsx'
 import { acompanharAparelho, iniciar } from './dados/acervo.ts'
 import './estilos.css'
 import { ouvirNavegador } from './rota.ts'
+import { acompanharVersao } from './versao.ts'
 
 ouvirNavegador()
 acompanharAparelho()
@@ -15,6 +16,4 @@ createRoot(document.getElementById('raiz')!).render(
   </StrictMode>,
 )
 
-// A versão nova é baixada em segundo plano e vale na próxima abertura, sem recarregar no meio do uso.
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
-  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void acompanharVersao()

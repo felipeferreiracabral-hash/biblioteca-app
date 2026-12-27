@@ -285,7 +285,8 @@ function Editor({ livro }: { livro?: Livro }) {
     <>
       <Barra titulo={livro ? 'Editar livro' : 'Novo livro'} />
       <main className="conteudo editor">
-        <Aviso />
+        {/* Atualizar no meio do cadastro perderia a foto escolhida. */}
+        <Aviso versao={false} />
         {rascunho && (
           <div className="conferir" role="status">
             <p>
