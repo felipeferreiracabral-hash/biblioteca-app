@@ -5,10 +5,10 @@ import { Icone } from './Icone.tsx'
 import { Ligacao } from './Ligacao.tsx'
 
 /** Explica por que os livros não foram atualizados. A consulta segue com a cópia do aparelho. */
-export function Aviso({ pendencias = true }: { pendencias?: boolean }) {
+export function Aviso({ pendencias = true, versao = true }: { pendencias?: boolean; versao?: boolean }) {
   return (
     <>
-      <VersaoNova />
+      {versao && <VersaoNova />}
       <Falha />
       {pendencias && <Pendencias />}
     </>
