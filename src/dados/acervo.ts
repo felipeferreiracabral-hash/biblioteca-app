@@ -277,7 +277,6 @@ async function enviarPessoal(comAcesso: Acesso, op: MudarPessoal, sinal: AbortSi
   copiaPessoal = nova
   if (!sinal.aborted) await gravar('geral', 'pessoal', nova).catch(() => undefined)
   await tirarDaFila(op)
-  if (!sinal.aborted) mudar({ salva: op })
 }
 
 /** Em conflito, relê a base e reaplica só esta operação. */

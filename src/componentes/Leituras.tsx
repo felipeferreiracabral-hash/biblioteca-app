@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { entreAspas } from '../cartao.ts'
 import { dia } from '../datas.ts'
 import {
   diasDeLeitura,
@@ -13,7 +14,8 @@ import {
 import { dataDeHoje } from '../dominio/formulario.ts'
 import type { Anotacao, Leitura, Livro } from '../dominio/livro.ts'
 import { numero } from '../dominio/rotulos.ts'
-import { enderecoDaAnotacao } from '../rota.ts'
+import { enderecoDaAnotacao, enderecoDoCartao } from '../rota.ts'
+import { FotoDaPagina } from './FotoDaPagina.tsx'
 import { Ligacao } from './Ligacao.tsx'
 
 type Anotar = (mudanca: MudancaDoDiario) => Promise<boolean>
@@ -129,6 +131,12 @@ export function DiarioDoLivro({ livro, anotar }: { livro: Livro; anotar: Anotar 
               <TextoAnotado anotacao={a} />
               <p className="anotacao-pe">
                 <span className="nota">{a.pagina ? `Página ${numero(a.pagina)}` : ''}</span>
+                {a.tipo === 'citacao' && a.texto && (
+                  <Ligacao para={enderecoDoCartao(livro.id, a.id)} className="botao-barra">
+                    Criar cartão
+                    <span className="so-leitor"> da citação: {a.texto.slice(0, 40)}</span>
+                  </Ligacao>
+                )}
                 <Ligacao para={enderecoDaAnotacao(livro.id, a.id)} className="botao-barra">
                   Editar
                   <span className="so-leitor"> {a.tipo === 'citacao' ? 'citação' : 'anotação'}: {a.texto.slice(0, 40)}</span>
@@ -159,9 +167,13 @@ export function DiarioDoLivro({ livro, anotar }: { livro: Livro; anotar: Anotar 
 }
 
 /** Citação em destaque, entre aspas. Anotação em texto comum. */
-export function TextoAnotado({ anotacao: { tipo, texto } }: { anotacao: Anotacao }) {
-  if (tipo === 'anotacao') return <p className="anotacao">{texto}</p>
-  return <blockquote className="citacao">{/^[“"«]/.test(texto) ? texto : `“${texto}”`}</blockquote>
+export function TextoAnotado({ anotacao: { tipo, texto, foto, pagina } }: { anotacao: Anotacao }) {
+  return (
+    <>
+      {texto && (tipo === 'anotacao' ? <p className="anotacao">{texto}</p> : <blockquote className="citacao">{entreAspas(texto)}</blockquote>)}
+      {foto && <FotoDaPagina caminho={foto} pagina={pagina} />}
+    </>
+  )
 }
 
 function DatasDaLeitura({ livro, leitura, anotar, aoFechar }: { livro: Livro; leitura: Leitura | undefined; anotar: Anotar; aoFechar: () => void }) {

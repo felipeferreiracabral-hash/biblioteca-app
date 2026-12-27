@@ -3,11 +3,23 @@ import { voltar } from '../rota.ts'
 import { Icone } from './Icone.tsx'
 
 /** Barra do topo das telas internas. O foco vai para o título, para leitores de tela anunciarem a troca. */
-export function Barra({ titulo, acao, saida = 'Voltar' }: { titulo: string; acao?: ReactNode; saida?: string }) {
+export function Barra({
+  titulo,
+  acao,
+  saida = 'Voltar',
+  manterRolagem = false,
+}: {
+  titulo: string
+  acao?: ReactNode
+  saida?: string
+  /** A tela cuida da rolagem com `useRolagem`. */
+  manterRolagem?: boolean
+}) {
   const cabecalho = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    window.scrollTo(0, 0)
+    if (!manterRolagem) window.scrollTo(0, 0)
     cabecalho.current?.focus({ preventScroll: true })
+  // Só na abertura da tela.
   }, [])
   return (
     <header className="barra">
