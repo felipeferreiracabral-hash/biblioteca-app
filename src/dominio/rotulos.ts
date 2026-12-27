@@ -27,6 +27,9 @@ export const numero = (n: number) => n.toLocaleString('pt-BR')
 
 export const contarLivros = (n: number) => (n === 1 ? '1 livro' : `${numero(n)} livros`)
 
+/** Antes de Cristo, o ano é gravado com sinal de menos. */
+export const nomeDoAno = (ano: number) => (ano < 0 ? `${-ano} a.C.` : String(ano))
+
 export const nomeDaNota = (nota: string | number) => `${Number(nota).toLocaleString('pt-BR')} de 5`
 
 /** Nomes dos campos como a pessoa os vê, usados para falar de fontes e dados que faltam. */
@@ -55,6 +58,7 @@ const CAMPOS: Partial<Record<keyof Livro, string>> = {
   anoOriginal: 'Ano original',
   genero: 'Gênero',
   estante: 'Estante',
+  local: 'Lugar na casa',
   assuntos: 'Assuntos',
   cdd: 'CDD',
   status: 'Leitura',

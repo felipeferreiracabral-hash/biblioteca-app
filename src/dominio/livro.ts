@@ -25,6 +25,8 @@ export interface Anotacao {
   tipo: 'citacao' | 'anotacao'
   texto: string
   pagina?: number
+  /** Foto da página, por exemplo `fotos/123.jpg`. Com ela, o texto pode ficar vazio. */
+  foto?: string
   /** Instante em que foi escrita, para a ordem. */
   criadaEm?: string
 }
@@ -65,6 +67,8 @@ export interface Livro {
   anoOriginal?: number
   /** Termos de `vocabulario.json`, usados nos filtros. */
   genero?: string
+  /** Onde o livro está na casa, nas palavras da pessoa. */
+  local?: string
   /** Prateleira da tela inicial, da lista `estantes` do vocabulário. */
   estante?: string
   assuntos?: string[]

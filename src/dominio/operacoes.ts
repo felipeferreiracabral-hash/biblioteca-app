@@ -1,4 +1,5 @@
 import type { Anotacao, Leitura, Livro } from './livro.ts'
+import type { MudancaPessoal } from './pessoal.ts'
 import { nomeDoCampo } from './rotulos.ts'
 
 /** Livro como está em `livros.json`, inclusive com campos que o aplicativo não conhece. */
@@ -41,7 +42,18 @@ export interface Editar extends Comum {
 export interface Remover extends Comum {
   tipo: 'remover'
 }
-export type Operacao = Adicionar | Editar | Remover
+/** A mesma mudança em vários livros, em uma gravação só. */
+export interface EditarVarios extends Comum {
+  tipo: 'varios'
+  livros: string[]
+  mudancas: Partial<Record<keyof Livro, unknown>>
+}
+/** Metas, planos e desejos, que ficam em `pessoal.json`. `livroId` identifica o item mudado. */
+export interface MudarPessoal extends Comum {
+  tipo: 'pessoal'
+  pessoal: MudancaPessoal
+}
+export type Operacao = Adicionar | Editar | Remover | EditarVarios | MudarPessoal
 
 type SemComum<T> = T extends Operacao ? Omit<T, 'id' | 'dono' | 'erro' | 'fotoEnviada'> : never
 export type NovaOperacao = SemComum<Operacao>
@@ -63,7 +75,7 @@ const DUVIDAS: Partial<Record<string, RegExp>> = {
 const duvidaDe = (campo: string, duvida: string) =>
   DUVIDAS[campo]?.test(duvida) || duvida.startsWith(`${campo} sugerido`) || duvida.startsWith(`${campo} diferente na fonte`)
 
-function mudarItens(original: unknown, mudancas: MudancaDeItens<{ id: string }>): unknown[] {
+export function mudarItens(original: unknown, mudancas: MudancaDeItens<{ id: string }>): unknown[] {
   const itens: unknown[] = original === undefined ? [] : Array.isArray(original) ? [...original] : [original]
   for (const [id, mudanca] of Object.entries(mudancas)) {
     const i = itens.findIndex((item) => objeto(item) && item.id === id)
@@ -82,7 +94,7 @@ function mudarItens(original: unknown, mudancas: MudancaDeItens<{ id: string }>)
   return itens
 }
 
-function editar(original: LivroCru, op: Editar): LivroCru {
+function editar(original: LivroCru, op: Pick<Editar, 'mudancas' | 'leituras' | 'anotacoes' | 'conferidas' | 'pesquisar'>): LivroCru {
   const livro: LivroCru = { ...original }
   const fontes = objeto(livro.fontes) ? { ...livro.fontes } : undefined
   for (const [campo, valor] of Object.entries(op.mudancas)) {
@@ -122,21 +134,41 @@ function editar(original: LivroCru, op: Editar): LivroCru {
  * Devolve `null` se o livro a editar não existe mais.
  */
 export function aplicar(livros: LivroCru[], op: Operacao): LivroCru[] | null {
+  if (op.tipo === 'pessoal') return livros
+  if (op.tipo === 'varios') {
+    const escolhidos = new Set(op.livros)
+    // Livro removido em outro aparelho não impede a mudança nos demais.
+    const novos = livros.map((l) => (escolhidos.has(l.id) ? seMudou(l, editar(l, op)) : l))
+    return novos.some((l, n) => l !== livros[n]) ? novos : livros
+  }
   const i = livros.findIndex((l) => l.id === op.livroId)
   if (op.tipo === 'adicionar') return i >= 0 ? livros : [...livros, op.livro as unknown as LivroCru]
   if (op.tipo === 'remover') return i >= 0 ? livros.toSpliced(i, 1) : livros
   if (i < 0) return null
-  const editado = editar(livros[i]!, op)
-  return JSON.stringify(editado) === JSON.stringify(livros[i]) ? livros : livros.with(i, editado)
+  const editado = seMudou(livros[i]!, editar(livros[i]!, op))
+  return editado === livros[i] ? livros : livros.with(i, editado)
 }
 
-const VERBOS = { adicionar: 'Adiciona', editar: 'Edita', remover: 'Remove' } as const
+const seMudou = (antes: LivroCru, depois: LivroCru) => (JSON.stringify(depois) === JSON.stringify(antes) ? antes : depois)
+
+/** Onde fica, no repositório, a foto que acompanha a alteração. */
+export function caminhoDaFoto(op: Operacao): string | undefined {
+  if (op.tipo === 'adicionar') return op.livro.capa
+  if (op.tipo !== 'editar') return undefined
+  if (typeof op.mudancas.capa === 'string') return op.mudancas.capa
+  for (const a of Object.values(op.anotacoes ?? {})) if (typeof a?.foto === 'string') return a.foto
+  return undefined
+}
+
+const VERBOS = { adicionar: 'Adiciona', editar: 'Edita', remover: 'Remove', varios: 'Edita', pessoal: 'Atualiza' } as const
 export const mensagemDoCommit = (op: Operacao) => `${VERBOS[op.tipo]}: ${op.titulo}`
 
 /** O que a alteração faz, para a pessoa reconhecê-la na lista de pendentes. */
 export function detalheDaOperacao(op: Operacao): string {
   if (op.tipo === 'adicionar') return 'Livro novo'
   if (op.tipo === 'remover') return 'Exclusão'
+  if (op.tipo === 'varios') return Object.keys(op.mudancas).map(nomeDoCampo).join(', ')
+  if (op.tipo === 'pessoal') return op.pessoal.metas ? 'Meta de leitura' : op.pessoal.desejos ? 'Lista de desejos' : 'Plano de leitura'
   return [
     ...Object.keys(op.mudancas).map(nomeDoCampo),
     ...(op.leituras ? ['Diário de leitura'] : []),

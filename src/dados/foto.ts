@@ -7,9 +7,9 @@ export function medidasDaFoto(largura: number, altura: number, lado = LADO): [nu
 }
 
 /** Reduz a foto e a regrava em JPEG, o que também tira a localização e os outros dados da câmera. */
-export async function prepararFoto(arquivo: Blob): Promise<Blob> {
+export async function prepararFoto(arquivo: Blob, lado = LADO): Promise<Blob> {
   const imagem = await abrirImagem(arquivo)
-  const [largura, altura] = medidasDaFoto(imagem.width, imagem.height)
+  const [largura, altura] = medidasDaFoto(imagem.width, imagem.height, lado)
   const tela = document.createElement('canvas')
   tela.width = largura
   tela.height = altura

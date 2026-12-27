@@ -20,6 +20,7 @@ export interface Formulario {
   volume: string
   genero: string
   estante: string
+  local: string
   assuntos: string[]
   categorias: string[]
   etiquetas: string[]
@@ -38,7 +39,7 @@ export const LISTAS = [
 export type CampoDeLista = (typeof LISTAS)[number]
 const NUMEROS = ['paginas', 'ano', 'exemplares', 'anoOriginal'] as const
 const TEXTOS = [
-  'isbn', 'titulo', 'editora', 'subtitulo', 'formato', 'serie', 'volume', 'genero', 'estante', 'tituloOriginal', 'idiomaOriginal',
+  'isbn', 'titulo', 'editora', 'subtitulo', 'formato', 'serie', 'volume', 'genero', 'estante', 'local', 'tituloOriginal', 'idiomaOriginal',
   'resumo', 'descricao',
 ] as const
 export const CAMPOS: Campo[] = [...TEXTOS, ...NUMEROS, ...LISTAS]

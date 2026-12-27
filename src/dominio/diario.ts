@@ -94,3 +94,14 @@ export function todasAsAnotacoes(livros: Iterable<Livro>): { livro: Livro; anota
     .flatMap((livro) => (livro.anotacoes ?? []).map((anotacao) => ({ livro, anotacao })))
     .sort((a, b) => (b.anotacao.criadaEm ?? '').localeCompare(a.anotacao.criadaEm ?? ''))
 }
+
+/** Um trecho guardado pela pessoa, sempre o mesmo durante o dia. */
+export function citacaoDoDia(livros: Iterable<Livro>, hoje: string): { livro: Livro; anotacao: Anotacao } | undefined {
+  const citacoes = todasAsAnotacoes(livros).filter(({ anotacao }) => anotacao.tipo === 'citacao' && anotacao.texto)
+  if (!citacoes.length) return undefined
+  // Percorre todas antes de repetir. A ordem de criação não muda quando chega uma nova.
+  citacoes.reverse()
+  return citacoes[Math.floor(Date.parse(hoje) / 86_400_000) % citacoes.length]
+}
+
+export const lidosNoAno = (livros: Iterable<Livro>, ano: string) => leiturasPorAno(livros).find((g) => g.ano === ano)?.leituras.length ?? 0
