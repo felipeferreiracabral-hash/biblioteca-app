@@ -187,7 +187,11 @@ Chave de acesso, situação da sincronização, última atualização, operaçõ
 
 ### Identidade visual
 
-Percalina verde com douração, como encadernação de biblioteca. Títulos em Alegreya e textos em Alegreya Sans, com os arquivos de fonte no próprio projeto. Livro sem foto recebe uma capa desenhada com as iniciais do título, e a mesma pessoa autora tem sempre a mesma cor. As cores ficam em variáveis no topo de `src/estilos.css`.
+Pedido da pessoa: elegante, intelectual, minimalista e intuitiva, com o azul-marinho como referência.
+
+- **Cor:** azul-marinho sobre branco, sem segunda cor de destaque. Vermelho só para erro e para apagar. As cores ficam em variáveis no topo de `src/estilos.css`.
+- **Fonte:** Open Sans, com os arquivos no próprio projeto. A hierarquia vem do peso e do tamanho, não de enfeites.
+- **Capas:** livro sem foto recebe uma capa desenhada com as iniciais do título, em um tom de azul que se repete para a mesma pessoa autora.
 
 ## Fases
 

@@ -17,7 +17,7 @@ export function iniciais(titulo: string): string {
     .join('')
 }
 
-/** A mesma pessoa autora recebe sempre a mesma cor, como em uma coleção encadernada. */
+/** A mesma pessoa autora recebe sempre o mesmo tom, como em uma coleção. */
 export function corDaCapa(livro: Livro): number {
   let soma = 7
   for (const letra of normalizar(livro.autores?.[0] ?? livro.titulo)) soma = (soma * 31 + letra.codePointAt(0)!) >>> 0
