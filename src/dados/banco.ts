@@ -84,6 +84,21 @@ export const gravar = <T extends keyof Tabelas, C extends keyof Tabelas[T] & str
 export const apagar = <T extends keyof Tabelas>(tabela: T, chave: keyof Tabelas[T] & string) =>
   transacao(tabela, 'readwrite', (t) => t.delete(chave))
 
+/** Atualiza uma alteração, se ela ainda estiver na fila. Outra aba pode ter apagado tudo. */
+export async function atualizarNaFila(op: Operacao): Promise<void> {
+  const banco = await abrir()
+  await new Promise<void>((resolver, recusar) => {
+    const t = banco.transaction('fila', 'readwrite')
+    const tabela = t.objectStore('fila')
+    const existe = tabela.getKey(op.id)
+    existe.onsuccess = () => {
+      if (existe.result !== undefined) tabela.put(op, op.id)
+    }
+    t.oncomplete = () => resolver()
+    t.onerror = t.onabort = () => recusar(t.error)
+  })
+}
+
 /** Na ordem das chaves, que na fila é a ordem de criação. */
 export const lerFila = () => transacao<Operacao[]>('fila', 'readonly', (t) => t.getAll())
 

@@ -276,7 +276,87 @@ describe('sem internet', () => {
   })
 })
 
+/** O GitHub devolve a versão anterior na primeira leitura depois de cada gravação. */
+function atrasarLeituras() {
+  let antes = { texto, versao }
+  let atrasar = false
+  interferir = (m, c) => {
+    if (m === 'PUT') antes = { texto, versao }
+    else if (c === 'contents/livros.json' && atrasar) {
+      atrasar = false
+      return json({ sha: `v${antes.versao}` })
+    } else if (c === `git/blobs/v${antes.versao}`) return new Response(antes.texto)
+  }
+  depoisDeGravar = () => void (atrasar = true)
+}
+
+describe('leitura atrasada do GitHub', () => {
+  const comFila = async (registrarTudo: () => Promise<void>) => {
+    semInternet = true
+    await registrarTudo()
+    await assentar()
+    semInternet = false
+    atrasarLeituras()
+    await sincronizar()
+    await tudoEnviado()
+  }
+  it('não faz a volta ao valor antigo parecer já gravada', async () => {
+    const original = livros().find((l) => l.id === '1')!.status
+    await comFila(async () => {
+      await editar('1', { status: 'lendo' })
+      await editar('1', { status: original })
+    })
+    expect(livros().find((l) => l.id === '1')!.status).toBe(original)
+    expect(gravacoes).toHaveLength(2)
+  })
+  it('não perde a exclusão nem a edição de um livro recém-cadastrado', async () => {
+    await comFila(async () => {
+      await adicionar()
+      await editar('n1', { status: 'lendo' })
+      await adicionar({ ...NOVO, id: 'n2' })
+      await registrar({ tipo: 'remover', livroId: 'n2', titulo: 'x' })
+    })
+    expect(livros().find((l) => l.id === 'n1')!.status).toBe('lendo')
+    expect(livros().some((l) => l.id === 'n2')).toBe(false)
+  })
+})
+
+describe('descartar e esquecer durante o envio', () => {
+  it('avisa quando a alteração já foi enviada, e não a traz de volta', async () => {
+    semInternet = true
+    await adicionar({ ...NOVO, capa: 'capas/n1.jpg' }, new Blob(['i']))
+    await assentar()
+    const op = lerEstado().fila[0]!
+    semInternet = false
+    const envio = sincronizar()
+    await expect(descartar(op)).rejects.toThrow('já tinha sido enviada')
+    await envio
+    expect(await lerFila()).toEqual([])
+    expect(livros().some((l) => l.id === 'n1')).toBe(true)
+  })
+  it('esquecer termina mesmo com outra aba segurando o envio', async () => {
+    const presa = (_: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((__, recusar) => {
+        if (signal.aborted) recusar(signal.reason)
+        signal.addEventListener('abort', () => recusar(signal.reason))
+      })
+    vi.stubGlobal('navigator', { locks: { request: presa } })
+    void sincronizar()
+    await esquecerAparelho()
+    vi.unstubAllGlobals()
+    expect(lerEstado().fase).toBe('sem-acesso')
+  })
+})
+
 describe('aplicar', () => {
+  it('corrigir um campo encerra as dúvidas sobre ele, e só elas', () => {
+    const livro = { id: '1', titulo: 'A', editora: 'X', revisar: ['editora com grafia incerta', 'ano sugerido, conferir', 'título parece anúncio'] }
+    const editarCampo = (mudancas: object) => aplicar([livro], op({ mudancas }))![0]!.revisar
+    expect(editarCampo({ editora: 'Y' })).toEqual(['ano sugerido, conferir', 'título parece anúncio'])
+    expect(editarCampo({ ano: 1990 })).toEqual(['editora com grafia incerta', 'título parece anúncio'])
+    expect(editarCampo({ status: 'lido' })).toEqual(livro.revisar)
+  })
+
   const op = (parte: object) => ({ tipo: 'editar', id: 'x', dono: 'd', livroId: '1', titulo: 't', mudancas: {}, ...parte }) as Operacao
   const base = [{ id: '1', titulo: 'A', revisar: ['a', 'b'], pesquisa: { estado: 'concluida', data: '2026-01-01', naoEncontrados: ['ano'] } }]
 

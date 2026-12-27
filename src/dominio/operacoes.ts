@@ -40,6 +40,21 @@ export type NovaOperacao = SemComum<Operacao>
 
 const objeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/**
+ * Dúvidas de cada campo, como a importação e a pesquisa as escrevem em `revisar`. Enquanto há uma,
+ * a pesquisa pode trocar o valor do campo: por isso ela sai quando a pessoa o corrige.
+ */
+const DUVIDAS: Partial<Record<string, RegExp>> = {
+  titulo: /^título /i,
+  autores: /^(autor |confirmar o autor)/i,
+  tradutores: /^tradutor /i,
+  editora: /^editora /i,
+  idiomas: /^idioma /i,
+  descricao: /^descrição /i,
+}
+const duvidaDe = (campo: string, duvida: string) =>
+  DUVIDAS[campo]?.test(duvida) || duvida.startsWith(`${campo} sugerido`) || duvida.startsWith(`${campo} diferente na fonte`)
+
 function editar(original: LivroCru, op: Editar): LivroCru {
   const livro: LivroCru = { ...original }
   const fontes = objeto(livro.fontes) ? { ...livro.fontes } : undefined
@@ -51,11 +66,14 @@ function editar(original: LivroCru, op: Editar): LivroCru {
   }
   if (fontes && Object.keys(fontes).length) livro.fontes = fontes
   else if (fontes) delete livro.fontes
-  if (op.conferidas?.length) {
-    const atuais = Array.isArray(livro.revisar) ? livro.revisar : [livro.revisar]
-    const restantes = atuais.filter((d) => d !== undefined && !op.conferidas!.includes(String(d)))
-    if (restantes.length) livro.revisar = restantes
-    else delete livro.revisar
+  if (livro.revisar !== undefined) {
+    const atuais: unknown[] = Array.isArray(livro.revisar) ? livro.revisar : [livro.revisar]
+    const corrigidos = Object.keys(op.mudancas)
+    const restantes = atuais.filter(
+      (d) => !op.conferidas?.includes(String(d)) && !corrigidos.some((campo) => duvidaDe(campo, String(d))),
+    )
+    if (!restantes.length) delete livro.revisar
+    else if (restantes.length < atuais.length) livro.revisar = restantes
   }
   if (op.pesquisar) {
     const { naoEncontrados: _, data: __, ...resto } = objeto(livro.pesquisa) ? livro.pesquisa : {}

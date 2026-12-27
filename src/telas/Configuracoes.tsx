@@ -5,7 +5,7 @@ import { descartar, esquecerAparelho, sincronizar, tentarDeNovo, useAcervo } fro
 import { momento } from '../datas.ts'
 import { contarLivros } from '../dominio/rotulos.ts'
 import { detalheDaOperacao, type Operacao } from '../dominio/operacoes.ts'
-import { esquecerRascunhos } from '../rascunho.ts'
+import { ErroDeAcesso } from '../dados/github.ts'
 import { substituir } from '../rota.ts'
 import { esquecerPosicoes } from '../rolagem.ts'
 
@@ -22,7 +22,6 @@ export function Configuracoes() {
     try {
       await esquecerAparelho()
       esquecerPosicoes()
-      esquecerRascunhos()
       substituir('#/')
     } catch {
       setFalha('Não foi possível apagar os dados. Feche o aplicativo, abra de novo e repita.')
@@ -144,7 +143,7 @@ export function Configuracoes() {
           <h2 id="titulo-descartar">Descartar a alteração?</h2>
           <p>
             {escolhida && `${escolhida.titulo} (${detalheDaOperacao(escolhida)})`}
-            {escolhida?.tipo === 'adicionar' ? '. O livro ainda não está no GitHub e será perdido.' : '. O livro volta a ficar como está no GitHub.'}
+            {escolhida?.fotoEnviada && escolhida.tipo === 'editar' ? '. A foto nova já chegou ao GitHub e continua lá.' : escolhida?.tipo === 'adicionar' ? '. O livro ainda não está no GitHub e será perdido.' : '. O livro volta a ficar como está no GitHub.'}
           </p>
           <div className="dialogo-botoes">
             <button type="button" className="botao" onClick={() => descarte.current?.close()}>
@@ -155,7 +154,7 @@ export function Configuracoes() {
               className="botao botao-perigo"
               onClick={() => {
                 descarte.current?.close()
-                if (escolhida) void descartar(escolhida).catch(() => setFalha('Não foi possível descartar. Tente de novo.'))
+                if (escolhida) void descartar(escolhida).catch((e: unknown) => setFalha(e instanceof ErroDeAcesso ? e.message : 'Não foi possível descartar. Tente de novo.'))
               }}
             >
               Descartar

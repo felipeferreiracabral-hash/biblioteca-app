@@ -205,8 +205,8 @@ Faça uma fase por vez, em pull request própria, e pare para a pessoa testar no
 | Fase | Entrega | Pronto quando |
 |---|---|---|
 | 1. Base (feita) | Importação do CSV para `livros.json`, skills e agentes de catalogação | Os totais conferem com a tabela e o relatório de revisão existe |
-| 2. Consulta | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
-| 3. Cadastro | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
+| 2. Consulta (feita) | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
+| 3. Cadastro (em teste no celular) | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
 | 4. Conforto | Código de barras, exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
 
 Na fase 4, o suporte a `BarcodeDetector` varia entre navegadores. Verifique o celular da pessoa e preveja uma alternativa.

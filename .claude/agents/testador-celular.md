@@ -12,6 +12,6 @@ Verifique o que a fase entrega:
 - Filtros combinados, contagens, remover um filtro, limpar tudo, botão voltar.
 - Abrir sem internet depois do primeiro acesso.
 - Cadastro: salvar, foto grande, sem internet, conflito 409, chave vencida (401).
-- Sem rolagem horizontal, alvos de toque de 44 px, tema claro e escuro, foco visível, rótulos nos campos.
+- Sem rolagem horizontal, alvos de toque de 44 px, tema escuro (o único), foco visível, rótulos nos campos.
 
 Olhe as capturas de tela, não só o resultado dos scripts. Relate cada problema com os passos para repetir, o esperado e o que aconteceu. Diga também o que você não conseguiu testar.

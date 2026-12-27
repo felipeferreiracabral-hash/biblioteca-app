@@ -4,6 +4,7 @@ import type { LivroCru } from '../dominio/operacoes.ts'
 import type { Acesso } from './banco.ts'
 
 const API = 'https://api.github.com'
+const LIMITE = 120_000
 export const REPOSITORIO = 'biblioteca-dados'
 
 export type TipoDeErro = 'chave' | 'permissao' | 'nao-encontrado' | 'limite' | 'sem-internet' | 'servidor' | 'base' | 'conflito' | 'recusado'
@@ -20,8 +21,10 @@ export class ErroDeAcesso extends Error {
 export const donoValido = (dono: string) => /^[a-z\d](?:[a-z\d-]{0,38})$/i.test(dono)
 
 async function buscar(url: string, init: RequestInit): Promise<Response> {
+  // Conexão que não responde não pode prender a fila para sempre.
+  const limite = 'any' in AbortSignal && init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(LIMITE)]) : init.signal
   try {
-    return await fetch(url, init)
+    return await fetch(url, { ...init, ...(limite ? { signal: limite } : {}) })
   } catch (erro) {
     if (init.signal?.aborted) throw erro
     throw new ErroDeAcesso('sem-internet', 'Não foi possível falar com o GitHub. Confira a internet e tente de novo.')
