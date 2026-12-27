@@ -1,14 +1,21 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { acessoAtual, sinalDaSessao, useAcervo } from './acervo.ts'
 import { gravar, ler } from './banco.ts'
+import { corPredominante } from '../dominio/marcador.ts'
 import { baixarCapa } from './github.ts'
 
 const VALIDADE = 7 * 24 * 60 * 60_000
 const SIMULTANEAS = 3
 
-const enderecos = new Map<string, string>()
+export interface Foto {
+  endereco: string
+  /** Cor predominante, usada na lombada. */
+  cor: string
+}
+
+const fotos = new Map<string, Foto>()
 const inexistentes = new Set<string>()
-const pedidos = new Map<string, Promise<string | undefined>>()
+const pedidos = new Map<string, Promise<Foto | undefined>>()
 
 let ativas = 0
 const fila: (() => void)[] = []
@@ -45,7 +52,23 @@ async function baixar(caminho: string, sinal: AbortSignal): Promise<Blob | undef
   }
 }
 
-async function carregar(caminho: string): Promise<string | undefined> {
+async function lerCor(imagem: Blob): Promise<string> {
+  try {
+    const reduzida = await createImageBitmap(imagem, { resizeWidth: 24, resizeHeight: 36 })
+    const tela = document.createElement('canvas')
+    tela.width = 24
+    tela.height = 36
+    const pincel = tela.getContext('2d')!
+    pincel.drawImage(reduzida, 0, 0)
+    reduzida.close()
+    return corPredominante(pincel.getImageData(0, 0, 24, 36).data)
+  } catch {
+    // Imagem que o navegador não abre: a foto pode falhar, mas a lombada continua legível.
+    return '#24357f'
+  }
+}
+
+async function carregar(caminho: string): Promise<Foto | undefined> {
   const sinal = sinalDaSessao()
   const guardada = await ler('capas', caminho).catch(() => undefined)
   if (sinal.aborted) return undefined
@@ -53,12 +76,14 @@ async function carregar(caminho: string): Promise<string | undefined> {
   if (guardada && Date.now() - guardada.baixadaEm > VALIDADE) void baixar(caminho, sinal)
   const imagem = guardada?.imagem ?? (await baixar(caminho, sinal))
   if (sinal.aborted || !imagem) return undefined
-  const endereco = URL.createObjectURL(imagem)
-  enderecos.set(caminho, endereco)
-  return endereco
+  const cor = await lerCor(imagem)
+  if (sinal.aborted) return undefined
+  const foto = { endereco: URL.createObjectURL(imagem), cor }
+  fotos.set(caminho, foto)
+  return foto
 }
 
-function obter(caminho: string): Promise<string | undefined> {
+function obter(caminho: string): Promise<Foto | undefined> {
   let pedido = pedidos.get(caminho)
   if (!pedido) {
     pedido = carregar(caminho).finally(() => pedidos.delete(caminho))
@@ -68,24 +93,24 @@ function obter(caminho: string): Promise<string | undefined> {
 }
 
 export function esquecerCapas(): void {
-  for (const endereco of enderecos.values()) URL.revokeObjectURL(endereco)
-  enderecos.clear()
+  for (const { endereco } of fotos.values()) URL.revokeObjectURL(endereco)
+  fotos.clear()
   inexistentes.clear()
 }
 
-/** Endereço local da capa, buscada só quando o elemento chega perto da tela. */
-export function useCapa(caminho: string | undefined, elemento: RefObject<HTMLElement | null>): string | undefined {
+/** Foto da capa guardada no aparelho, buscada só quando o elemento chega perto da tela. */
+export function useCapa(caminho: string | undefined, elemento: RefObject<HTMLElement | null>): Foto | undefined {
   const { conferidaEm } = useAcervo()
   const [, avisar] = useState(0)
   useEffect(() => {
     const alvo = elemento.current
-    if (!caminho || !alvo || enderecos.has(caminho) || inexistentes.has(caminho)) return
+    if (!caminho || !alvo || fotos.has(caminho) || inexistentes.has(caminho)) return
     let montado = true
     const observador = new IntersectionObserver(
       (entradas) => {
         if (!entradas.some((e) => e.isIntersecting)) return
         observador.disconnect()
-        void obter(caminho).then((endereco) => montado && endereco && avisar((n) => n + 1))
+        void obter(caminho).then((foto) => montado && foto && avisar((n) => n + 1))
       },
       { rootMargin: '200px' },
     )
@@ -95,5 +120,5 @@ export function useCapa(caminho: string | undefined, elemento: RefObject<HTMLEle
       observador.disconnect()
     }
   }, [caminho, elemento, conferidaEm])
-  return caminho ? enderecos.get(caminho) : undefined
+  return caminho ? fotos.get(caminho) : undefined
 }

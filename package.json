@@ -15,7 +15,8 @@
     "tipos": "tsc"
   },
   "devDependencies": {
-    "@fontsource-variable/open-sans": "^6.0.0",
+    "@fontsource-variable/bodoni-moda": "^6.0.0",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

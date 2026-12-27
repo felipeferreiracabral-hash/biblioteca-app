@@ -5,7 +5,7 @@ import { esquecerAparelho, sincronizar, useAcervo } from '../dados/acervo.ts'
 import { momento } from '../datas.ts'
 import { contarLivros } from '../dominio/rotulos.ts'
 import { substituir } from '../rota.ts'
-import { esquecerPosicoes } from './Acervo.tsx'
+import { esquecerPosicoes } from '../rolagem.ts'
 
 export function Configuracoes() {
   const { dono, indice, conferidaEm, sincronizando, erro } = useAcervo()
