@@ -49,7 +49,7 @@ A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. El
 - Personal access token do tipo *fine-grained*, restrito ao repositório `biblioteca-dados`, com as permissões **Contents: Read and write** e **Issues: Read and write**, e nenhuma outra além da obrigatória Metadata.
 - É digitada uma vez na tela de configuração do aplicativo, junto com o usuário do GitHub, e fica só no aparelho. Nunca vai para código, log, URL ou GitHub Actions.
 - A chave expira. Em erro 401, mostre como renová-la e mantenha a consulta offline funcionando.
-- Todos os sites em `<usuario>.github.io` compartilham o mesmo armazenamento do navegador. Não carregue scripts de terceiros e defina uma Content-Security-Policy que limite `connect-src` a `https://api.github.com`.
+- Todos os sites em `<usuario>.github.io` compartilham o mesmo armazenamento do navegador. Não carregue scripts de terceiros e defina uma Content-Security-Policy que limite `connect-src` a `https://api.github.com` e aos caminhos dos dois catálogos de ISBN.
 - Ofereça o botão "Esquecer este aparelho", que apaga a chave e a cópia local.
 
 ### Leitura e gravação pela API do GitHub
@@ -173,8 +173,9 @@ Capa, todos os dados preenchidos, a fonte de cada dado pesquisado, as dúvidas e
 - **Foto:** use a câmera ou a galeria. No aparelho, reduza para no máximo 900 px no lado maior e grave em JPEG, o que também remove a localização da foto. Salve em `capas/<id>.jpg`.
 - Depois de salvar, mostre "Salvo. O Claude vai completar os dados." No livro, mostre "Pesquisa pendente" enquanto `pesquisa.estado` for `pendente`.
 - Botão "Pesquisar de novo" no livro: volta o estado para `pendente` e abre outra issue.
-- O aplicativo não consulta catálogos na internet. Essa parte é do Claude, em `biblioteca-dados`.
-- Leitura do código de barras pela câmera: fase 4.
+- **Código de barras:** "Escanear código de barras" abre a câmera e lê o ISBN. Usa o `BarcodeDetector` do navegador e, onde faltar, o leitor próprio de `src/dominio/codigoDeBarras.ts`.
+- **Catálogos:** só no livro novo, depois de escanear ou ao tocar em "Procurar os dados deste ISBN", o aplicativo consulta a BrasilAPI e a Open Library (`src/dados/catalogos.ts`) e preenche os campos vazios. Só o ISBN é enviado. Nunca troca o que a pessoa digitou, e guarda em `fontes` a origem do que ficou como veio. A pessoa confere e salva. O Claude continua completando o que faltar.
+- O Google Books não aceita consulta sem chave. Não ponha chave no aplicativo: a BrasilAPI já tenta consultá-lo.
 
 ### 4. Configurações
 
@@ -206,10 +207,8 @@ Faça uma fase por vez, em pull request própria, e pare para a pessoa testar no
 |---|---|---|
 | 1. Base (feita) | Importação do CSV para `livros.json`, skills e agentes de catalogação | Os totais conferem com a tabela e o relatório de revisão existe |
 | 2. Consulta (feita) | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
-| 3. Cadastro (em teste no celular) | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
-| 4. Conforto | Código de barras, exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
-
-Na fase 4, o suporte a `BarcodeDetector` varia entre navegadores. Verifique o celular da pessoa e preveja uma alternativa.
+| 3. Cadastro (feita) | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
+| 4. Conforto | Código de barras (em teste no celular), exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
 
 Fora do escopo: contas de usuário, recursos sociais, recomendações por IA, loja de aplicativos, empréstimos e sincronização com o Bookshelf. Depois da importação, `livros.json` é a base oficial. Não reimporte o CSV por cima dela.
 

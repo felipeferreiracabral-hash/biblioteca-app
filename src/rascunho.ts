@@ -1,10 +1,11 @@
+import type { Achado } from './dados/catalogos.ts'
 import type { Formulario } from './dominio/formulario.ts'
 
 /**
  * O celular pode fechar o aplicativo enquanto a câmera está aberta. O texto digitado
  * fica na aba até ser salvo, e some junto com ela.
  */
-export type Rascunho = Partial<Formulario> & { foto?: true }
+export type Rascunho = Partial<Formulario> & { foto?: true; achado?: Achado }
 
 const PREFIXO = 'biblioteca-pessoal:rascunho:'
 

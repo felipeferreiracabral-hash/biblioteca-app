@@ -9,7 +9,8 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' blob:",
-  'connect-src https://api.github.com',
+  // Os dois últimos são os catálogos de `src/dados/catalogos.ts`, liberados só no caminho usado.
+  'connect-src https://api.github.com https://brasilapi.com.br/api/isbn/ https://openlibrary.org/api/books',
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'none'",
