@@ -15,8 +15,19 @@ export interface LivroIndexado {
 const juntar = (valores: (string | undefined)[]) =>
   valores.map((v) => (v ? normalizar(v) : '')).filter(Boolean).join('|')
 
+/** Uma mudança em um livro não refaz o índice dos outros, que continuam sendo os mesmos objetos. */
+const indexados = new WeakMap<Livro, LivroIndexado>()
+
 export function indexar(livros: Livro[]): LivroIndexado[] {
-  return livros.map((livro) => ({
+  return livros.map((livro) => {
+    let pronto = indexados.get(livro)
+    if (!pronto) indexados.set(livro, (pronto = indexarLivro(livro)))
+    return pronto
+  })
+}
+
+function indexarLivro(livro: Livro): LivroIndexado {
+  return {
     livro,
     titulo: juntar([livro.titulo]),
     autores: juntar(livro.autores ?? []),
@@ -33,7 +44,7 @@ export function indexar(livros: Livro[]): LivroIndexado[] {
       ...(livro.etiquetas ?? []),
     ]),
     descricao: juntar([livro.descricao]),
-  }))
+  }
 }
 
 const comecaPalavra = (texto: string, palavra: string) =>

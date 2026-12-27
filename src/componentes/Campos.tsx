@@ -1,4 +1,4 @@
-import { useId, useState, type HTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { sugerir } from '../dominio/formulario.ts'
 import { Icone } from './Icone.tsx'
 
@@ -60,9 +60,15 @@ export function CampoDeTexto({ nome, rotulo, erro, ajuda, valor, aoMudar, sugest
 }
 
 function Sugestoes({ de, valores, aoEscolher }: { de: string; valores: string[]; aoEscolher: (valor: string) => void }) {
-  if (!valores.length) return null
+  const lista = useRef<HTMLUListElement>(null)
+  const aberta = valores.length > 0
+  // Sai de trás do botão Salvar, que fica fixo embaixo.
+  useEffect(() => {
+    if (aberta) lista.current?.scrollIntoView({ block: 'nearest' })
+  }, [aberta])
+  if (!aberta) return null
   return (
-    <ul className="sugestoes" aria-label={`Sugestões de ${de}`}>
+    <ul ref={lista} className="sugestoes" aria-label={`Sugestões de ${de}`}>
       {valores.map((v) => (
         <li key={v}>
           {/* Sem tirar o foco do campo, para o teclado não fechar e a lista não sumir antes do toque. */}
@@ -102,6 +108,8 @@ export function CampoDeEscolha({ nome, rotulo, erro, ajuda, valor, aoMudar, opco
 interface PropsDeLista extends Basico {
   valores: string[]
   aoMudar: (valores: string[]) => void
+  /** Texto ainda não confirmado, para o rascunho não o perder. */
+  aoDigitar?: (texto: string) => void
   sugestoes?: string[]
   /** Lista fechada: escolhe entre as opções, sem texto livre. */
   opcoes?: [valor: string, nome: string][]
@@ -109,7 +117,7 @@ interface PropsDeLista extends Basico {
 }
 
 /** Vários valores: cada um vira uma etiqueta com botão de remover. */
-export function CampoDeLista({ nome, rotulo, erro, ajuda, valores, aoMudar, sugestoes = [], opcoes, nomeDe = (v) => v }: PropsDeLista) {
+export function CampoDeLista({ nome, rotulo, erro, ajuda, valores, aoMudar, aoDigitar, sugestoes = [], opcoes, nomeDe = (v) => v }: PropsDeLista) {
   const id = useId()
   const [digitado, setDigitado] = useState('')
   const [focado, setFocado] = useState(false)
@@ -152,7 +160,10 @@ export function CampoDeLista({ nome, rotulo, erro, ajuda, valores, aoMudar, suge
           autoComplete="off"
           autoCapitalize="words"
           enterKeyHint="done"
-          onChange={(e) => setDigitado(e.target.value)}
+          onChange={(e) => {
+            setDigitado(e.target.value)
+            aoDigitar?.(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || !digitado.trim()) return
             e.preventDefault()
@@ -165,7 +176,7 @@ export function CampoDeLista({ nome, rotulo, erro, ajuda, valores, aoMudar, suge
           }}
         />
       )}
-      {focado && (
+      {focado && !opcoes && (
         <Sugestoes de={rotulo} valores={sugerir(sugestoes, digitado).filter((v) => !valores.includes(v))} aoEscolher={acrescentar} />
       )}
     </Moldura>

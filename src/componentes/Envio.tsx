@@ -15,7 +15,7 @@ export function SituacaoDoEnvio({ livroId }: { livroId: string }) {
           Alteração não enviada. {parada.erro} <Ligacao para="#/configuracoes">Resolver</Ligacao>
         </>
       ) : minhas.length ? (
-        sincronizando ? 'Enviando ao GitHub…' : 'Pendente de envio. Vai sozinho quando houver conexão.'
+        sincronizando ? 'Enviando ao GitHub…' : 'Pendente de envio. O aplicativo tenta de novo sozinho.'
       ) : salva?.livroId === livroId ? (
         pedePesquisa(salva) ? 'Salvo. O Claude vai completar os dados.' : 'Salvo.'
       ) : (

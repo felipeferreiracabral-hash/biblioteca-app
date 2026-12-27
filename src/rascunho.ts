@@ -4,18 +4,20 @@ import type { Formulario } from './dominio/formulario.ts'
  * O celular pode fechar o aplicativo enquanto a câmera está aberta. O texto digitado
  * fica na aba até ser salvo, e some junto com ela.
  */
+export type Rascunho = Partial<Formulario> & { foto?: true }
+
 const PREFIXO = 'biblioteca-pessoal:rascunho:'
 
-export function lerRascunho(chave: string): Partial<Formulario> | undefined {
+export function lerRascunho(chave: string): Rascunho | undefined {
   try {
     const guardado = sessionStorage.getItem(PREFIXO + chave)
-    return guardado ? (JSON.parse(guardado) as Partial<Formulario>) : undefined
+    return guardado ? (JSON.parse(guardado) as Rascunho) : undefined
   } catch {
     return undefined
   }
 }
 
-export function guardarRascunho(chave: string, campos: Partial<Formulario>): void {
+export function guardarRascunho(chave: string, campos: Rascunho): void {
   try {
     if (Object.keys(campos).length) sessionStorage.setItem(PREFIXO + chave, JSON.stringify(campos))
     else sessionStorage.removeItem(PREFIXO + chave)

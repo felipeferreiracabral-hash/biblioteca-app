@@ -318,6 +318,8 @@ describe('leitura atrasada do GitHub', () => {
     })
     expect(livros().find((l) => l.id === 'n1')!.status).toBe('lendo')
     expect(livros().some((l) => l.id === 'n2')).toBe(false)
+    // Não pede pesquisa de um livro que já vai ser excluído.
+    await vi.waitFor(() => expect(issues).toHaveLength(1))
   })
 })
 

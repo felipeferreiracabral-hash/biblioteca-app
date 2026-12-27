@@ -219,7 +219,8 @@ async function enviarOperacao(comAcesso: Acesso, op: Operacao, sinal: AbortSigna
   if (op.tipo === 'editar' && op.mudancas.capa === null && typeof capaAntiga === 'string') await desfazerCapa(capaAntiga)
   mudar({ salva: op })
   // Se falhar, a execução diária da tarefa encontra o livro pelo estado da pesquisa.
-  if (pedePesquisa(op)) await abrirIssue(comAcesso, op.titulo, op.livroId, sinal).catch(() => undefined)
+  const seraExcluido = fila.some((o) => o.tipo === 'remover' && o.livroId === op.livroId && doDono(o))
+  if (pedePesquisa(op) && !seraExcluido) await abrirIssue(comAcesso, op.titulo, op.livroId, sinal).catch(() => undefined)
 }
 
 /** Em conflito, relê a base e reaplica só esta operação. */

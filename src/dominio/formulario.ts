@@ -150,7 +150,7 @@ export function valoresUsados(livros: Iterable<Livro>, campos: (keyof Livro)[]):
 }
 
 /** Sugestões para o que foi digitado: todas as palavras, sem ligar para acentos. */
-export function sugerir(valores: string[], digitado: string, quantas = 5): string[] {
+export function sugerir(valores: string[], digitado: string, quantas = 3): string[] {
   const palavras = normalizar(digitado).split(' ').filter(Boolean)
   if (!palavras.length) return []
   const achados = valores.filter((v) => {

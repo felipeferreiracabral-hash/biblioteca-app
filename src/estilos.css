@@ -743,6 +743,13 @@ div.frente {
 .aviso-leve {
   padding: 0.75rem var(--margem) 0;
 }
+.aviso-leve a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
 .nota {
   color: var(--suave);
 }
@@ -794,6 +801,7 @@ div.frente {
   margin-bottom: 1.25rem;
 }
 .campo {
+  position: relative;
   display: grid;
   gap: 0.375rem;
   min-width: 0;
@@ -812,9 +820,18 @@ textarea {
   line-height: 1.5;
   resize: vertical;
 }
+/* Por cima do que vem depois: se empurrasse, o toque no botão seguinte erraria o alvo ao fechar. */
 .sugestoes {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  margin-top: 0.25rem;
+  scroll-margin-bottom: 7rem;
+  overflow: hidden;
+  border: 1px solid var(--contorno);
   border-radius: 0.75rem;
   background: var(--papel);
+  box-shadow: 0 0.75rem 1.5rem rgb(0 0 0 / 0.5);
   list-style: none;
 }
 .sugestoes button {
@@ -1142,5 +1159,5 @@ dialog h2 {
   margin-top: 1.25rem;
 }
 .dialogo-botoes .botao {
-  flex: 1;
+  flex: 1 1 8rem;
 }

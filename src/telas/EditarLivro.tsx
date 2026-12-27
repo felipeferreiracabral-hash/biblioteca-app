@@ -57,7 +57,10 @@ function Editor({ livro }: { livro?: Livro }) {
   const chave = livro?.id ?? 'novo'
   const [antes] = useState(() => paraFormulario(livro))
   const [rascunho, setRascunho] = useState(() => lerRascunho(chave))
-  const [form, setForm] = useState<Formulario>(() => ({ ...antes, ...rascunho }))
+  const [form, setForm] = useState<Formulario>(() => {
+    const { foto: _, ...campos } = rascunho ?? {}
+    return { ...antes, ...campos }
+  })
   const [foto, setFoto] = useState<{ imagem: Blob; endereco: string }>()
   const [semCapa, setSemCapa] = useState(false)
   const [preparando, setPreparando] = useState(false)
@@ -65,7 +68,7 @@ function Editor({ livro }: { livro?: Livro }) {
   const [falha, setFalha] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [detalhes, setDetalhes] = useState(
-    () => livro !== undefined || Object.keys(rascunho ?? {}).some((c) => !PRINCIPAIS.includes(c as Campo)),
+    () => livro !== undefined || Object.keys(rascunho ?? {}).some((c) => c !== 'foto' && !PRINCIPAIS.includes(c as Campo)),
   )
   const [vocabulario, setVocabulario] = useState<Vocabulario>()
   const formulario = useRef<HTMLFormElement>(null)
@@ -93,10 +96,16 @@ function Editor({ livro }: { livro?: Livro }) {
   )
   const repetido = useMemo(() => parecido(livros, form, livro?.id), [livros, form, livro])
 
+  /** A foto é grande para o rascunho: ele só lembra que havia uma, para avisar. */
+  function lembrar(atual: Formulario, comFoto: boolean) {
+    const mudados = CAMPOS.filter((c) => JSON.stringify(atual[c]) !== JSON.stringify(antes[c]))
+    guardarRascunho(chave, { ...escolher(atual, mudados), ...(comFoto ? { foto: true } : {}) })
+  }
+
   function mudar(campo: Campo, valor: string | string[]) {
     const novo = { ...form, [campo]: valor }
     setForm(novo)
-    guardarRascunho(chave, escolher(novo, CAMPOS.filter((c) => JSON.stringify(novo[c]) !== JSON.stringify(antes[c]))))
+    lembrar(novo, foto !== undefined)
     if (erros[campo]) setErros({ ...erros, [campo]: undefined })
   }
 
@@ -108,6 +117,7 @@ function Editor({ livro }: { livro?: Livro }) {
       const imagem = await prepararFoto(arquivo)
       setFoto({ imagem, endereco: URL.createObjectURL(imagem) })
       setSemCapa(false)
+      lembrar(form, true)
     } catch {
       setFalha('Não foi possível abrir esta foto. Tente tirar outra ou escolher uma imagem JPEG.')
     } finally {
@@ -181,6 +191,7 @@ function Editor({ livro }: { livro?: Livro }) {
     ...campo(nome),
     valores: form[nome],
     aoMudar: (v: string[]) => mudar(nome, v),
+    aoDigitar: (v: string) => lembrar(v.trim() ? { ...form, [nome]: [...form[nome], v] } : form, foto !== undefined),
   })
   const avisoDeRepetido = (motivo: 'isbn' | 'titulo') =>
     repetido?.motivo === motivo && (
@@ -200,7 +211,10 @@ function Editor({ livro }: { livro?: Livro }) {
         <Aviso />
         {rascunho && (
           <div className="conferir" role="status">
-            <p>Recuperamos o que você tinha digitado. Se havia uma foto nova, escolha de novo.</p>
+            <p>
+              {Object.keys(rascunho).some((c) => c !== 'foto') && 'Recuperamos o que você tinha digitado. '}
+              {rascunho.foto && 'A foto não foi guardada: escolha de novo.'}
+            </p>
             <button
               type="button"
               className="botao-texto"
@@ -211,7 +225,7 @@ function Editor({ livro }: { livro?: Livro }) {
                 guardarRascunho(chave, {})
               }}
             >
-              Descartar o que foi digitado
+              Começar do zero
             </button>
           </div>
         )}
@@ -255,7 +269,11 @@ function Editor({ livro }: { livro?: Livro }) {
                 />
               </label>
               {(foto || temCapa) && (
-                <button type="button" className="botao-texto" onClick={() => (foto ? setFoto(undefined) : setSemCapa(true))}>
+                <button type="button" className="botao-texto" onClick={() => {
+                  if (!foto) return setSemCapa(true)
+                  setFoto(undefined)
+                  lembrar(form, false)
+                }}>
                   Retirar a foto
                 </button>
               )}
