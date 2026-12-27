@@ -99,7 +99,8 @@ a {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -160,9 +161,15 @@ h1:focus {
 }
 .abertura-acervo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 0.375rem 0.25rem var(--margem);
+}
+/* Cabe em uma linha, ao lado dos dois atalhos. */
+.abertura-acervo h1 {
+  font-size: min(1.75rem, 7.5vw);
+  overflow-wrap: normal;
 }
 /* Com o celular deitado, o menu tomaria metade da tela. */
 @media (max-height: 26rem) {
@@ -616,6 +623,9 @@ input[type='checkbox']:checked::before {
 .lendo-agora a {
   display: block;
   border-radius: 0.1875rem;
+  text-decoration: none;
+}
+.lendo-agora .capa {
   box-shadow: 0 0.75rem 1.5rem rgb(2 4 16 / 0.6);
 }
 .prateleira {
@@ -1159,6 +1169,138 @@ legend {
 .descricao p {
   line-height: 1.65;
   white-space: pre-line;
+}
+
+/* Diário de leitura */
+.atalhos {
+  display: flex;
+  flex: none;
+}
+.pagina-atual {
+  display: grid;
+  gap: 0.75rem;
+}
+.pagina-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+}
+.pagina-linha label {
+  color: var(--suave);
+}
+.pagina-linha input {
+  width: 5rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--contorno);
+  border-radius: 0.75rem;
+  background: var(--papel);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pagina-linha input[aria-invalid] {
+  border-color: var(--perigo);
+}
+.avanco {
+  display: block;
+  width: 100%;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 0.125rem;
+  background: var(--linha);
+}
+.avanco > span {
+  display: block;
+  height: 100%;
+  background: var(--marfim);
+}
+.avanco-na-capa {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.625rem;
+  color: var(--suave);
+  font-size: 0.875rem;
+}
+.leituras,
+.anotacoes {
+  list-style: none;
+}
+.leituras li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  border-bottom: 1px solid var(--linha);
+}
+.leituras li > :first-child {
+  padding-block: 0.375rem;
+}
+.leituras .botao-texto {
+  flex: none;
+}
+.anotacoes li {
+  padding-block: 1.25rem 0.5rem;
+  border-bottom: 1px solid var(--linha);
+}
+.citacao,
+.anotacao {
+  margin: 0;
+  white-space: pre-line;
+}
+.citacao {
+  font: 400 1.3125rem/1.4 var(--titulos);
+}
+.anotacao {
+  line-height: 1.6;
+}
+.anotacao-pe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.anotacao-pe .botao-barra {
+  margin-right: -0.75rem;
+  text-decoration: none;
+}
+.diario-do-livro a.botao {
+  text-decoration: none;
+}
+.diario {
+  padding-bottom: 2.5rem;
+}
+.diario h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 1.75rem var(--margem) 0.25rem;
+  font: 400 1.5rem/1.2 var(--titulos);
+}
+.diario .quantidade {
+  font: 400 0.9375rem/1.4 'Instrument Sans', system-ui, sans-serif;
+}
+.diario .lista {
+  padding-bottom: 0;
+}
+.item-detalhe {
+  color: var(--suave);
+  font-size: 0.875rem;
+}
+.anotacoes-de-todos {
+  padding: 0.5rem var(--margem) 0;
+}
+.origem {
+  display: inline-block;
+  padding-block: 0.75rem;
+  color: var(--suave);
+  font-size: 0.9375rem;
+}
+dialog .formulario {
+  margin: 0;
 }
 
 /* Configurações */

@@ -9,6 +9,7 @@ import { contarLivros } from '../dominio/rotulos.ts'
 import { guardarLado, lerLado, useRolagem } from '../rolagem.ts'
 import { enderecoDoAcervo, enderecoDoLivro } from '../rota.ts'
 import { Capa } from './Capa.tsx'
+import { AvancoNaCapa } from './Leituras.tsx'
 import { Ligacao } from './Ligacao.tsx'
 
 const descrever = (l: Livro) => (l.autores?.length ? `${l.titulo}, de ${l.autores.join(', ')}` : l.titulo)
@@ -34,6 +35,7 @@ export function Estante({ endereco, livros, destacarLeitura }: Propriedades) {
               <li key={l.id}>
                 <Ligacao para={enderecoDoLivro(l.id)}>
                   <Capa livro={l} destaque />
+                  <AvancoNaCapa livro={l} />
                   <span className="so-leitor">{descrever(l)}</span>
                 </Ligacao>
               </li>

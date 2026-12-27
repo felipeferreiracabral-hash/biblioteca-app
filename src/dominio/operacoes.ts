@@ -1,4 +1,4 @@
-import type { Livro } from './livro.ts'
+import type { Anotacao, Leitura, Livro } from './livro.ts'
 import { nomeDoCampo } from './rotulos.ts'
 
 /** Livro como está em `livros.json`, inclusive com campos que o aplicativo não conhece. */
@@ -17,6 +17,9 @@ interface Comum {
   erro?: string
 }
 
+/** Mudanças em uma lista do diário, por id do item. `null` apaga o item ou o campo. */
+export type MudancaDeItens<T> = Record<string, { [K in keyof Omit<T, 'id'>]?: T[K] | null } | null>
+
 export interface Adicionar extends Comum {
   tipo: 'adicionar'
   livro: Livro
@@ -25,6 +28,11 @@ export interface Editar extends Comum {
   tipo: 'editar'
   /** Só o que mudou. `null` apaga o campo. */
   mudancas: Partial<Record<keyof Livro, unknown>>
+  /**
+   * Item por item, e nunca a lista inteira: outro aparelho pode ter escrito no mesmo livro.
+   */
+  leituras?: MudancaDeItens<Leitura>
+  anotacoes?: MudancaDeItens<Anotacao>
   /** Dúvidas de `revisar` que a pessoa marcou como conferidas. */
   conferidas?: string[]
   /** Volta a pesquisa para pendente. */
@@ -55,6 +63,25 @@ const DUVIDAS: Partial<Record<string, RegExp>> = {
 const duvidaDe = (campo: string, duvida: string) =>
   DUVIDAS[campo]?.test(duvida) || duvida.startsWith(`${campo} sugerido`) || duvida.startsWith(`${campo} diferente na fonte`)
 
+function mudarItens(original: unknown, mudancas: MudancaDeItens<{ id: string }>): unknown[] {
+  const itens: unknown[] = original === undefined ? [] : Array.isArray(original) ? [...original] : [original]
+  for (const [id, mudanca] of Object.entries(mudancas)) {
+    const i = itens.findIndex((item) => objeto(item) && item.id === id)
+    if (mudanca === null) {
+      if (i >= 0) itens.splice(i, 1)
+      continue
+    }
+    const item: Record<string, unknown> = { ...(i >= 0 ? (itens[i] as object) : { id }) }
+    for (const [campo, valor] of Object.entries(mudanca)) {
+      if (valor === null) delete item[campo]
+      else item[campo] = valor
+    }
+    if (i >= 0) itens[i] = item
+    else itens.push(item)
+  }
+  return itens
+}
+
 function editar(original: LivroCru, op: Editar): LivroCru {
   const livro: LivroCru = { ...original }
   const fontes = objeto(livro.fontes) ? { ...livro.fontes } : undefined
@@ -63,6 +90,13 @@ function editar(original: LivroCru, op: Editar): LivroCru {
     else livro[campo] = valor
     // O valor novo é da pessoa: a fonte antiga não vale mais para ele.
     if (fontes) delete fontes[campo]
+  }
+  for (const lista of ['leituras', 'anotacoes'] as const) {
+    const mudancas = op[lista]
+    if (!mudancas) continue
+    const itens = mudarItens(livro[lista], mudancas)
+    if (itens.length) livro[lista] = itens
+    else delete livro[lista]
   }
   if (fontes && Object.keys(fontes).length) livro.fontes = fontes
   else if (fontes) delete livro.fontes
@@ -105,6 +139,8 @@ export function detalheDaOperacao(op: Operacao): string {
   if (op.tipo === 'remover') return 'Exclusão'
   return [
     ...Object.keys(op.mudancas).map(nomeDoCampo),
+    ...(op.leituras ? ['Diário de leitura'] : []),
+    ...Object.values(op.anotacoes ?? {}).map((a) => (a ? 'Citação ou anotação' : 'Exclusão de anotação')),
     ...(op.conferidas ?? []).map((d) => `Conferido: ${d}`),
     ...(op.pesquisar ? ['Pedido de pesquisa'] : []),
   ].join(', ')

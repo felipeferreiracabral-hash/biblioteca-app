@@ -9,6 +9,26 @@ export interface Pesquisa {
   naoEncontrados?: string[]
 }
 
+/** Uma leitura do livro, do começo ao fim. Quem relê tem várias. Datas como `2026-03-12`. */
+export interface Leitura {
+  id: string
+  inicio?: string
+  /** Falta enquanto a leitura não terminou. */
+  fim?: string
+  /** Última página lida. */
+  pagina?: number
+}
+
+/** Trecho copiado do livro ou comentário da pessoa. */
+export interface Anotacao {
+  id: string
+  tipo: 'citacao' | 'anotacao'
+  texto: string
+  pagina?: number
+  /** Instante em que foi escrita, para a ordem. */
+  criadaEm?: string
+}
+
 /** Campos vazios são omitidos. */
 export interface Livro {
   id: string
@@ -30,6 +50,8 @@ export interface Livro {
   etiquetas?: string[]
   status: Status
   nota?: number
+  leituras?: Leitura[]
+  anotacoes?: Anotacao[]
   exemplares?: number
   /** Descrição longa, em geral da editora. */
   descricao?: string

@@ -190,7 +190,7 @@ export function valoresUsados(livros: Iterable<Livro>, campos: (keyof Livro)[]):
   for (const livro of livros)
     for (const campo of campos) {
       const valor = livro[campo]
-      for (const v of Array.isArray(valor) ? valor : typeof valor === 'string' ? [valor] : []) vezes.set(v, (vezes.get(v) ?? 0) + 1)
+      for (const v of Array.isArray(valor) ? valor : [valor]) if (typeof v === 'string') vezes.set(v, (vezes.get(v) ?? 0) + 1)
     }
   return [...vezes].sort(([a, x], [b, y]) => y - x || a.localeCompare(b, 'pt-BR')).map(([v]) => v)
 }

@@ -103,6 +103,8 @@ Estes campos não vêm do CSV:
 | `tituloOriginal`, `idiomaOriginal`, `anoOriginal` | texto, código, número | pesquisa |
 | `genero` | um termo de `vocabulario.json` | pesquisa |
 | `assuntos` | até 3 termos de `vocabulario.json` | pesquisa |
+| `leituras` | lista de `{ id, inicio, fim, pagina }`: uma por vez que o livro foi lido | aplicativo |
+| `anotacoes` | lista de `{ id, tipo, texto, pagina, criadaEm }`, com `tipo` `citacao` ou `anotacao` | aplicativo |
 | `estante` | um nome da lista `estantes` de `vocabulario.json`: a prateleira da tela inicial | pesquisa |
 | `resumo` | um parágrafo curto, até 400 caracteres, sobre o que é o livro | pesquisa |
 | `cdd` | classe da CDD sugerida pelo assunto | pesquisa |
@@ -181,7 +183,15 @@ As fontes ficam gravadas em `fontes`, mas não aparecem na tela, nem os endereç
 - **Catálogos:** só no livro novo, depois de escanear ou ao tocar em "Procurar os dados deste ISBN", o aplicativo consulta a BrasilAPI e a Open Library (`src/dados/catalogos.ts`) e preenche os campos vazios. Só o ISBN é enviado. Nunca troca o que a pessoa digitou, e guarda em `fontes` a origem do que ficou como veio. A pessoa confere e salva. O Claude continua completando o que faltar.
 - O Google Books não aceita consulta sem chave. Não ponha chave no aplicativo: a BrasilAPI já tenta consultá-lo.
 
-### 4. Configurações
+### 4. Diário de leitura
+
+- Tocar em "Lendo" registra o dia de início, e em "Lido", o de término (`src/dominio/diario.ts`). Desfazer no mesmo dia não deixa registro falso. Passar direto de "Não lido" a "Lido" não registra data: o livro pode ter sido lido há anos.
+- Na tela do livro: página em que parou, enquanto está lendo, leituras com datas corrigíveis e citações e anotações.
+- O botão de livro aberto, no menu do topo, abre o diário de todos os livros: leituras por ano e citações.
+- `leituras` e `anotacoes` são gravadas item por item, pelo `id`, e nunca como lista inteira, para um aparelho não apagar o que outro escreveu.
+- É conteúdo da pessoa. O Claude não preenche nem corrige esses campos.
+
+### 5. Configurações
 
 Chave de acesso, situação da sincronização, última atualização, operações pendentes, exportar CSV e JSON, esquecer este aparelho.
 
@@ -213,6 +223,7 @@ Faça uma fase por vez, em pull request própria, e pare para a pessoa testar no
 | 1. Base (feita) | Importação do CSV para `livros.json`, skills e agentes de catalogação | Os totais conferem com a tabela e o relatório de revisão existe |
 | 2. Consulta (feita) | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
 | 3. Cadastro (feita) | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
+| Diário de leitura (em teste no celular) | Datas, página atual, citações e anotações | A pessoa registra uma leitura e uma citação no celular e as encontra no diário |
 | 4. Conforto | Código de barras (em teste no celular), exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
 
 Fora do escopo: contas de usuário, recursos sociais, recomendações por IA, loja de aplicativos, empréstimos e sincronização com o Bookshelf. Depois da importação, `livros.json` é a base oficial. Não reimporte o CSV por cima dela.
