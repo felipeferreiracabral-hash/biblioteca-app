@@ -38,12 +38,13 @@ function indexarLivro(livro: Livro): LivroIndexado {
       livro.serie,
       livro.isbn,
       ...(livro.tradutores ?? []),
-      ...(livro.genero ? [livro.genero] : []),
+      livro.genero,
+      livro.estante,
       ...(livro.assuntos ?? []),
       ...(livro.categorias ?? []),
       ...(livro.etiquetas ?? []),
     ]),
-    descricao: juntar([livro.descricao]),
+    descricao: juntar([livro.resumo, livro.descricao]),
   }
 }
 

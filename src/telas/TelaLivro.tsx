@@ -62,25 +62,14 @@ function Valores({ chave, valores }: { chave: ChaveFaceta; valores?: string[] | 
   )
 }
 
-function Fonte({ endereco }: { endereco: string }) {
-  let url: URL | undefined
-  try {
-    url = new URL(endereco)
-  } catch {
-    // A fonte pode ser um texto, como "ficha catalográfica na foto".
-  }
-  if (url?.protocol !== 'https:' && url?.protocol !== 'http:') return <span className="fonte">Fonte: {endereco}</span>
-  return (
-    <a className="fonte" href={url.href} target="_blank" rel="noopener noreferrer">
-      Fonte: {url.hostname.replace(/^www\./, '')}
-    </a>
-  )
-}
+/** As dúvidas guardam o endereço de onde vieram, que só atrapalha a leitura. */
+const semEndereco = (duvida: string) => duvida.replace(/\s*\(https?:\/\/[^\s)]*\)/g, '')
 
 const NOTAS = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5]
 
 function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefined; elemento: RefObject<HTMLDivElement | null> }) {
   const dados: [campo: keyof Livro, valor: ReactNode][] = [
+    ['estante', <Valores chave="estante" valores={l.estante ? [l.estante] : []} />],
     ['editora', <Valores chave="editora" valores={l.editora ? [l.editora] : []} />],
     ['ano', l.ano],
     ['paginas', l.paginas && numero(l.paginas)],
@@ -105,8 +94,6 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
     const valor = l[campo]
     return valor !== undefined && valor !== '' && !(Array.isArray(valor) && !valor.length)
   })
-  // Fontes de campos que aparecem fora da lista, como título e capa.
-  const outrasFontes = Object.entries(l.fontes ?? {}).filter(([campo]) => !preenchidos.some(([c]) => c === campo))
   const { salva } = useAcervo()
   const [registrar, falha] = useRegistrar()
   const exclusao = useRef<HTMLDialogElement>(null)
@@ -159,6 +146,8 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
         )}
       </div>
 
+      {l.resumo && <p className="resumo">{l.resumo}</p>}
+
       {/* A situação do envio deste livro já aparece junto dos botões. */}
       <Aviso pendencias={false} />
 
@@ -172,11 +161,11 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
           <ul>
             {l.revisar.map((duvida) => (
               <li key={duvida}>
-                <span>{maiuscula(duvida)}</span>
+                <span>{maiuscula(semEndereco(duvida))}</span>
                 <button
                   type="button"
                   className="botao-texto"
-                  aria-label={`Conferido: ${duvida}`}
+                  aria-label={`Conferido: ${semEndereco(duvida)}`}
                   onClick={() =>
                     void registrar({ tipo: 'editar', livroId: l.id, titulo: l.titulo, mudancas: {}, conferidas: [duvida] })
                   }
@@ -193,10 +182,7 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
         {preenchidos.map(([campo, valor]) => (
           <div key={campo}>
             <dt>{nomeDoCampo(campo)}</dt>
-            <dd>
-              {valor}
-              {l.fontes?.[campo] && <Fonte endereco={l.fontes[campo]} />}
-            </dd>
+            <dd>{valor}</dd>
           </div>
         ))}
         {l.exemplares !== undefined && l.exemplares > 1 && (
@@ -211,14 +197,6 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
             <dd>{dia(l.adicionadoEm)}</dd>
           </div>
         )}
-        {outrasFontes.map(([campo, endereco]) => (
-          <div key={campo}>
-            <dt>{nomeDoCampo(campo)}</dt>
-            <dd>
-              <Fonte endereco={endereco} />
-            </dd>
-          </div>
-        ))}
       </dl>
 
       {naoEncontrados.length > 0 && (
@@ -226,10 +204,10 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
       )}
 
       {l.descricao && (
-        <section className="descricao">
-          <h3>Descrição</h3>
+        <details className="descricao" open={!l.resumo}>
+          <summary>Descrição da editora</summary>
           <p>{l.descricao}</p>
-        </section>
+        </details>
       )}
       <div className="acoes">
         {l.pesquisa?.estado !== 'pendente' && (

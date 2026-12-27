@@ -149,11 +149,26 @@ h1:focus {
   margin-top: 0.75rem;
   color: var(--suave);
 }
+/* Acompanha a rolagem, abaixo da barra de busca quando ela sobe. */
+.menu-acervo {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 0.5rem;
+  background: var(--fundo);
+  box-shadow: 0 0.5rem 0.75rem -0.5rem rgb(2 4 16 / 0.7);
+}
 .abertura-acervo {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.875rem 0.375rem 0.5rem var(--margem);
+  padding: 0.5rem 0.375rem 0.25rem var(--margem);
+}
+/* Com o celular deitado, o menu tomaria metade da tela. */
+@media (max-height: 26rem) {
+  .menu-acervo {
+    position: static;
+  }
 }
 .barra {
   position: sticky;
@@ -1137,12 +1152,9 @@ legend {
 .dados .valores {
   margin-block: -0.25rem;
 }
-.fonte {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  color: var(--suave);
-  font-size: 0.875rem;
+.resumo {
+  font-size: 1.0625rem;
+  line-height: 1.6;
 }
 .descricao p {
   line-height: 1.65;

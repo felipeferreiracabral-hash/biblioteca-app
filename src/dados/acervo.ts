@@ -26,6 +26,8 @@ export interface Estado {
   indice: LivroIndexado[]
   porId: Map<string, Livro>
   conferidaEm?: number
+  /** Nomes das prateleiras, na ordem do vocabulário. */
+  estantes: string[]
   sincronizando: boolean
   erro?: ErroDeAcesso
   /** Alterações que o GitHub ainda não confirmou, na ordem de envio. Os livros acima já as mostram. */
@@ -34,7 +36,7 @@ export interface Estado {
   salva?: Operacao
 }
 
-const INICIAL: Estado = { fase: 'abrindo', dono: '', indice: [], porId: new Map(), sincronizando: false, fila: [] }
+const INICIAL: Estado = { fase: 'abrindo', dono: '', indice: [], porId: new Map(), estantes: [], sincronizando: false, fila: [] }
 const INTERVALO = 5 * 60_000
 const TENTATIVAS = 6
 
@@ -100,6 +102,7 @@ export async function iniciar(): Promise<void> {
     mudar({ fase: 'sem-acesso' })
     return
   }
+  const estantes = (await ler('geral', 'vocabulario').catch(() => undefined))?.estantes ?? []
   let campos: Partial<Estado> = {}
   try {
     if (copia || fila.length) campos = camposDaCopia(copia)
@@ -108,7 +111,7 @@ export async function iniciar(): Promise<void> {
     copia = undefined
     campos = camposDaCopia(undefined)
   }
-  mudar({ fase: 'pronto', dono: acesso.dono, ...campos })
+  mudar({ fase: 'pronto', dono: acesso.dono, estantes, ...campos })
   await sincronizar()
 }
 
@@ -329,7 +332,10 @@ export async function obterVocabulario(): Promise<Vocabulario | undefined> {
   if (!acesso) return guardado
   try {
     const novo = await baixarVocabulario(acesso, signal)
-    if (!signal.aborted) await gravar('geral', 'vocabulario', novo).catch(() => undefined)
+    if (!signal.aborted) {
+      mudar({ estantes: novo.estantes })
+      await gravar('geral', 'vocabulario', novo).catch(() => undefined)
+    }
     return novo
   } catch {
     return guardado
@@ -347,6 +353,8 @@ async function guardar(nova: BaseBaixada | null): Promise<void> {
     copia = { ...copia, conferidaEm }
     mudar({ conferidaEm })
   }
+  // A ordem das prateleiras muda junto com a base. Sem ela, valem a última guardada ou a alfabética.
+  if (nova || !estado.estantes.length) void obterVocabulario()
   // Sem espaço para gravar, a consulta continua com o que está na memória.
   if (copia) await gravar('geral', 'copia', copia).catch(() => undefined)
 }

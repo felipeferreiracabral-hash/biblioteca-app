@@ -1,14 +1,13 @@
 import { alternarOpcao, CONSULTA_VAZIA, type Consulta } from './filtros.ts'
 import type { Livro, Status } from './livro.ts'
 import { sorteio } from './marcador.ts'
-import { maiuscula } from './rotulos.ts'
 import { normalizar } from './texto.ts'
 
 export interface Prateleira {
   nome: string
   livros: Livro[]
-  /** Gênero da prateleira, quando ela corresponde a um filtro. */
-  genero?: string
+  /** Estante do vocabulário, quando a prateleira corresponde a um filtro. */
+  estante?: string
 }
 
 const PARENTESCOS = new Set(['junior', 'jr', 'filho', 'neto', 'sobrinho'])
@@ -21,38 +20,34 @@ function sobrenome(livro: Livro): string {
 }
 
 /**
- * Prateleiras por gênero, da maior para a menor. O livro que a pesquisa ainda não
- * classificou fica pela letra do sobrenome de quem escreveu, para nenhum sumir.
+ * Uma prateleira para cada estante do vocabulário, na ordem dele. Dentro dela, os livros seguem o sobrenome
+ * de quem escreveu. O livro ainda sem estante fica na última, para nenhum sumir.
  */
-export function montarPrateleiras(livros: Livro[]): Prateleira[] {
-  const generos = new Map<string, Livro[]>()
-  const letras = new Map<string, { chave: string; livro: Livro }[]>()
+export function montarPrateleiras(livros: Livro[], ordem: string[] = []): Prateleira[] {
+  const grupos = new Map<string, { chave: string; livro: Livro }[]>()
+  const temEstantes = livros.some((l) => l.estante)
   for (const livro of livros) {
-    if (livro.genero) {
-      const grupo = generos.get(livro.genero)
-      if (grupo) grupo.push(livro)
-      else generos.set(livro.genero, [livro])
-      continue
-    }
     const chave = sobrenome(livro)
-    const inicial = chave.charAt(0).toUpperCase()
-    const letra = /\p{L}/u.test(inicial) ? inicial : ''
-    const grupo = letras.get(letra)
+    const nome = temEstantes ? (livro.estante ?? '') : letraDe(chave)
+    const grupo = grupos.get(nome)
     if (grupo) grupo.push({ chave, livro })
-    else letras.set(letra, [{ chave, livro }])
+    else grupos.set(nome, [{ chave, livro }])
   }
-  return [
-    ...[...generos]
-      .sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b, 'pt-BR'))
-      .map(([genero, grupo]) => ({ nome: maiuscula(genero), genero, livros: grupo })),
-    ...[...letras]
-      .sort(([a], [b]) => (a ? (b ? a.localeCompare(b, 'pt-BR') : -1) : b ? 1 : 0))
-      .map(([letra, grupo]) => ({
-        nome: letra ? `Autores com ${letra}` : 'Sem autor informado',
-        livros: grupo.sort((a, b) => a.chave.localeCompare(b.chave)).map((g) => g.livro),
-      })),
-  ]
+  const lugar = (nome: string) => {
+    const i = ordem.indexOf(nome)
+    return !nome ? Infinity : i < 0 ? ordem.length : i
+  }
+  return [...grupos]
+    .sort(([a], [b]) => (a === b ? 0 : lugar(a) === lugar(b) ? a.localeCompare(b, 'pt-BR') : lugar(a) - lugar(b)))
+    .map(([nome, grupo]) => ({
+      ...(temEstantes
+        ? { nome: nome || 'Ainda sem estante', ...(nome ? { estante: nome } : {}) }
+        : { nome: nome ? `Autores com ${nome}` : 'Sem autor informado' }),
+      livros: grupo.sort((a, b) => Number(!a.chave) - Number(!b.chave) || a.chave.localeCompare(b.chave)).map((g) => g.livro),
+    }))
 }
+
+const letraDe = (chave: string) => (/^\p{L}/u.test(chave) ? chave.charAt(0).toUpperCase() : '')
 
 /** Medidas da lombada em rem. A largura acompanha as páginas e nunca fica menor que o alvo de toque. */
 export function medidasDaLombada(livro: Livro): { largura: number; altura: number } {

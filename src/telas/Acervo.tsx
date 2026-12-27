@@ -46,15 +46,14 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
 
   return (
     <>
-      <header className="abertura abertura-acervo">
-        <h1>Biblioteca Pessoal</h1>
-        <Ligacao para="#/configuracoes" className="botao-icone">
-          <Icone nome="ajustes" />
-          <span className="so-leitor">Configurações</span>
-        </Ligacao>
-      </header>
-      <main className="acervo">
-        <Aviso />
+      <header className="menu-acervo">
+        <div className="abertura abertura-acervo">
+          <h1>Biblioteca Pessoal</h1>
+          <Ligacao para="#/configuracoes" className="botao-icone">
+            <Icone nome="ajustes" />
+            <span className="so-leitor">Configurações</span>
+          </Ligacao>
+        </div>
         <div className="situacao" role="group" aria-label="Situação de leitura">
           {SITUACOES.map(([valor, nome]) => (
             <button
@@ -67,6 +66,9 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
             </button>
           ))}
         </div>
+      </header>
+      <main className="acervo">
+        <Aviso />
         {etiquetas.length > 0 && (
           <ul className="ativos" aria-label="Filtros ativos">
             {etiquetas.map((f) => (

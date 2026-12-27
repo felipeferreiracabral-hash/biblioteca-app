@@ -23,6 +23,7 @@ export function camposQueFaltam(l: Livro): string[] {
 }
 
 export const FACETAS = {
+  estante: { nome: 'Estante', valores: (l) => um(l.estante) },
   genero: { nome: 'Gênero', valores: (l) => um(l.genero), rotulo: maiuscula },
   assunto: { nome: 'Assunto', valores: (l) => l.assuntos ?? [] },
   status: {
@@ -67,7 +68,7 @@ export const FACETAS = {
 
 export type ChaveFaceta = keyof typeof FACETAS
 export const CHAVES = Object.keys(FACETAS) as ChaveFaceta[]
-export const PRINCIPAIS: ChaveFaceta[] = ['genero', 'assunto', 'status', 'autor']
+export const PRINCIPAIS: ChaveFaceta[] = ['estante', 'genero', 'assunto', 'status', 'autor']
 export const OUTRAS = CHAVES.filter((c) => !PRINCIPAIS.includes(c))
 
 const faceta = (chave: ChaveFaceta): Faceta => FACETAS[chave]
