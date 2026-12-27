@@ -1,16 +1,16 @@
 import { useMemo } from 'react'
 import { Aviso } from '../componentes/Aviso.tsx'
 import { Barra } from '../componentes/Barra.tsx'
-import { Capa } from '../componentes/Capa.tsx'
 import { AvancoNaCapa, TextoAnotado } from '../componentes/Leituras.tsx'
+import { LinhaDoLivro } from '../componentes/LinhaDoLivro.tsx'
+import { MetaDoAno } from '../componentes/Meta.tsx'
 import { Ligacao } from '../componentes/Ligacao.tsx'
 import { useAcervo } from '../dados/acervo.ts'
 import { dia } from '../datas.ts'
 import { leituraAberta, leiturasPorAno, todasAsAnotacoes } from '../dominio/diario.ts'
-import type { Livro } from '../dominio/livro.ts'
 import { contarLivros, nomeDaNota, numero } from '../dominio/rotulos.ts'
 import { useRolagem } from '../rolagem.ts'
-import { ENDERECO_DO_DIARIO, enderecoDoLivro, substituir } from '../rota.ts'
+import { ENDERECO_DO_DIARIO, enderecoDoCartao, enderecoDoLivro, substituir } from '../rota.ts'
 
 const ABAS = { leituras: 'Leituras', citacoes: 'Citações e notas' } as const
 type Aba = keyof typeof ABAS
@@ -19,7 +19,7 @@ const enderecoDaAba = (aba: Aba) => (aba === 'leituras' ? ENDERECO_DO_DIARIO : `
 export function Diario({ aba }: { aba: Aba }) {
   return (
     <>
-      <Barra titulo="Diário de leitura" />
+      <Barra titulo="Diário de leitura" manterRolagem />
       <main className="diario">
         <div className="situacao" role="group" aria-label="Mostrar">
           {(Object.entries(ABAS) as [Aba, string][]).map(([valor, nome]) => (
@@ -43,13 +43,18 @@ function Leituras() {
   const semData = useMemo(() => [...porId.values()].filter((l) => l.status === 'lido' && !l.leituras?.some((x) => x.fim)).length, [porId])
   return (
     <>
+      <MetaDoAno />
       {lendo.length > 0 && (
         <section>
           <h2>Lendo agora</h2>
           <ul className="lista">
             {lendo.map((l) => {
               const inicio = leituraAberta(l)?.inicio
-              return <Linha key={l.id} livro={l} detalhe={inicio && `Desde ${dia(inicio)}`} avanco />
+              return (
+                <LinhaDoLivro key={l.id} livro={l} detalhe={inicio && `Desde ${dia(inicio)}`}>
+                  <AvancoNaCapa livro={l} />
+                </LinhaDoLivro>
+              )
             })}
           </ul>
         </section>
@@ -65,7 +70,7 @@ function Leituras() {
           </h2>
           <ul className="lista">
             {leituras.map(({ livro, leitura }) => (
-              <Linha
+              <LinhaDoLivro
                 key={leitura.id}
                 livro={livro}
                 detalhe={[`Terminou em ${dia(leitura.fim!)}`, livro.nota && `nota ${nomeDaNota(livro.nota)}`].filter(Boolean).join(', ')}
@@ -87,22 +92,6 @@ function Leituras() {
   )
 }
 
-function Linha({ livro, detalhe, avanco = false }: { livro: Livro; detalhe: string | undefined; avanco?: boolean }) {
-  return (
-    <li>
-      <Ligacao para={enderecoDoLivro(livro.id)} className="item">
-        <Capa livro={livro} />
-        <span className="item-texto">
-          <span className="item-titulo">{livro.titulo}</span>
-          <span className="item-autor">{livro.autores?.join(', ') || 'Autor não informado'}</span>
-          {detalhe && <span className="item-detalhe">{detalhe}</span>}
-          {avanco && <AvancoNaCapa livro={livro} />}
-        </span>
-      </Ligacao>
-    </li>
-  )
-}
-
 function Citacoes() {
   const { porId } = useAcervo()
   useRolagem(enderecoDaAba('citacoes'))
@@ -116,6 +105,11 @@ function Citacoes() {
           <Ligacao para={enderecoDoLivro(livro.id)} className="origem">
             {[livro.titulo, livro.autores?.join(', '), anotacao.pagina && `página ${numero(anotacao.pagina)}`].filter(Boolean).join(', ')}
           </Ligacao>
+          {anotacao.tipo === 'citacao' && anotacao.texto && (
+            <Ligacao para={enderecoDoCartao(livro.id, anotacao.id)} className="origem compartilhar">
+              Criar cartão
+            </Ligacao>
+          )}
         </li>
       ))}
     </ul>

@@ -143,7 +143,7 @@ export function Configuracoes() {
           <h2 id="titulo-descartar">Descartar a alteração?</h2>
           <p>
             {escolhida && `${escolhida.titulo} (${detalheDaOperacao(escolhida)})`}
-            {escolhida?.fotoEnviada && escolhida.tipo === 'editar' ? '. A foto nova já chegou ao GitHub e continua lá.' : escolhida?.tipo === 'adicionar' ? '. O livro ainda não está no GitHub e será perdido.' : '. O livro volta a ficar como está no GitHub.'}
+            {escolhida?.fotoEnviada && escolhida.tipo === 'editar' ? '. A foto nova já chegou ao GitHub e continua lá.' : escolhida?.tipo === 'adicionar' ? '. O livro ainda não está no GitHub e será perdido.' : escolhida?.tipo === 'pessoal' ? '. Volta a ficar como está no GitHub.' : escolhida?.tipo === 'varios' ? '. Os livros voltam a ficar como estão no GitHub.' : '. O livro volta a ficar como está no GitHub.'}
           </p>
           <div className="dialogo-botoes">
             <button type="button" className="botao" onClick={() => descarte.current?.close()}>

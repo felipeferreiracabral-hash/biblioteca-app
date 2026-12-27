@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Aviso } from '../componentes/Aviso.tsx'
+import { CitacaoDoDia } from '../componentes/CitacaoDoDia.tsx'
 import { Capa } from '../componentes/Capa.tsx'
 import { Estante } from '../componentes/Estante.tsx'
 import { Icone } from '../componentes/Icone.tsx'
@@ -17,7 +18,7 @@ import {
 import { comStatus, consultaDaEstante, mostraEstante, statusUnico } from '../dominio/estante.ts'
 import type { Livro, Status } from '../dominio/livro.ts'
 import { contarLivros, STATUS } from '../dominio/rotulos.ts'
-import { abrir, ENDERECO_DO_DIARIO, ENDERECO_DO_NOVO, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir } from '../rota.ts'
+import { abrir, ENDERECO_DO_DIARIO, ENDERECO_DO_NOVO, ENDERECOS, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir } from '../rota.ts'
 import { limiteInicial, useRolagem } from '../rolagem.ts'
 
 const LOTE = 40
@@ -54,9 +55,9 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
               <Icone nome="diario" />
               <span className="so-leitor">Diário de leitura</span>
             </Ligacao>
-            <Ligacao para="#/configuracoes" className="botao-icone">
-              <Icone nome="ajustes" />
-              <span className="so-leitor">Configurações</span>
+            <Ligacao para={ENDERECOS.menu} className="botao-icone">
+              <Icone nome="menu" />
+              <span className="so-leitor">Menu</span>
             </Ligacao>
           </div>
         </div>
@@ -75,6 +76,7 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
       </header>
       <main className="acervo">
         <Aviso />
+        {emEstante && !situacao && <CitacaoDoDia />}
         {etiquetas.length > 0 && (
           <ul className="ativos" aria-label="Filtros ativos">
             {etiquetas.map((f) => (

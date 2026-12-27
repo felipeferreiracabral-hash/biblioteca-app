@@ -28,6 +28,7 @@ import {
 } from '../dominio/formulario.ts'
 import { normalizarIsbn } from '../dominio/isbn.ts'
 import type { Livro } from '../dominio/livro.ts'
+import type { Desejo } from '../dominio/pessoal.ts'
 import { FORMATOS, maiuscula, nomeDoCampo, nomeDoIdioma } from '../dominio/rotulos.ts'
 import { guardarRascunho, lerRascunho } from '../rascunho.ts'
 import { enderecoDoLivro, substituir, voltar } from '../rota.ts'
@@ -38,8 +39,11 @@ const PESSOAS: (keyof Livro)[] = ['autores', 'tradutores', 'organizadores', 'ilu
 
 const caminhoDaCapa = (id: string) => `capas/${id.replace(/[^\w-]/g, '-')}.jpg`
 
-export function NovoLivro() {
-  return <Editor />
+/** Ao comprar um livro da lista de desejos, o cadastro já vem com os dados dele, e salvar o tira da lista. */
+export function NovoLivro({ desejoId }: { desejoId: string | null }) {
+  const { pessoal } = useAcervo()
+  const [desejo] = useState(() => pessoal.desejos.find((d) => d.id === desejoId))
+  return <Editor desejo={desejo} />
 }
 
 export function EditarLivro({ id }: { id: string }) {
@@ -59,14 +63,15 @@ export function EditarLivro({ id }: { id: string }) {
 
 const escolher = (f: Formulario, campos: Campo[]) => Object.fromEntries(campos.map((c) => [c, f[c]])) as Partial<Formulario>
 
-function Editor({ livro }: { livro?: Livro }) {
+function Editor({ livro, desejo }: { livro?: Livro; desejo?: Desejo | undefined }) {
   const { porId } = useAcervo()
-  const chave = livro?.id ?? 'novo'
+  const chave = livro?.id ?? (desejo ? `novo:${desejo.id}` : 'novo')
   const [antes] = useState(() => paraFormulario(livro))
   const [rascunho, setRascunho] = useState(() => lerRascunho(chave))
   const [form, setForm] = useState<Formulario>(() => {
     const { foto: _, achado: __, ...campos } = rascunho ?? {}
-    return { ...antes, ...campos }
+    const { titulo, autores, editora = '', isbn = '' } = desejo ?? {}
+    return { ...antes, ...(titulo ? { titulo, autores: autores ?? [], editora, isbn } : {}), ...campos }
   })
   const [lendo, setLendo] = useState(false)
   const [busca, setBusca] = useState<{ buscando: boolean; mensagem: string; isbn: string; encontrado?: string | undefined }>()
@@ -84,7 +89,7 @@ function Editor({ livro }: { livro?: Livro }) {
   const [falha, setFalha] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [detalhes, setDetalhes] = useState(
-    () => livro !== undefined || Object.keys(rascunho ?? {}).some((c) => c !== 'foto' && c !== 'achado' && !PRINCIPAIS.includes(c as Campo)),
+    () => livro !== undefined || desejo?.autores !== undefined || Object.keys(rascunho ?? {}).some((c) => c !== 'foto' && c !== 'achado' && !PRINCIPAIS.includes(c as Campo)),
   )
   const [vocabulario, setVocabulario] = useState<Vocabulario>()
   const formulario = useRef<HTMLFormElement>(null)
@@ -102,6 +107,7 @@ function Editor({ livro }: { livro?: Livro }) {
     () => ({
       editoras: valoresUsados(livros, ['editora']),
       pessoas: valoresUsados(livros, PESSOAS),
+      locais: valoresUsados(livros, ['local']),
       series: valoresUsados(livros, ['serie']),
       categorias: valoresUsados(livros, ['categorias']),
       etiquetas: valoresUsados(livros, ['etiquetas']),
@@ -226,6 +232,9 @@ function Editor({ livro }: { livro?: Livro }) {
     // Sem correção da pessoa, fica a dúvida, que também permite à pesquisa do Claude corrigir a lista.
     if (fontes?.autores && achado.current?.autoresIncertos) novo.revisar = ['confirmar o autor: a lista do catálogo pode incluir quem traduziu ou organizou']
     await registrar({ tipo: 'adicionar', livroId: id, titulo: novo.titulo, livro: novo, ...(foto ? { foto: foto.imagem } : {}) })
+    // O livro já está guardado. Se isto falhar, a lista avisa que ele já está na biblioteca.
+    if (desejo)
+      await registrar({ tipo: 'pessoal', livroId: `desejo:${desejo.id}`, titulo: desejo.titulo, pessoal: { desejos: { [desejo.id]: null } } }).catch(() => undefined)
     guardarRascunho(chave, {})
     substituir(enderecoDoLivro(id))
   }
@@ -405,6 +414,7 @@ function Editor({ livro }: { livro?: Livro }) {
                 opcoes={(vocabulario?.estantes?.length ? vocabulario.estantes : usados.estantes).map((e) => [e, e])}
                 vazio="Não informado"
               />
+              <CampoDeTexto {...texto('local')} sugestoes={usados.locais} />
               <CampoDeEscolha
                 {...texto('genero')}
                 opcoes={(vocabulario?.generos ?? usados.generos).map((g) => [g, maiuscula(g)])}

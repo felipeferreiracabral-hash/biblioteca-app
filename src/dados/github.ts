@@ -1,6 +1,7 @@
 import { livroParaConsulta } from '../dominio/leitura.ts'
 import { serializarBase, type Livro } from '../dominio/livro.ts'
 import type { LivroCru } from '../dominio/operacoes.ts'
+import type { PessoalCru } from '../dominio/pessoal.ts'
 import type { Acesso } from './banco.ts'
 
 const API = 'https://api.github.com'
@@ -175,6 +176,61 @@ async function gravarArquivo(acesso: Acesso, caminho: string, mensagem: string, 
 export const gravarBase = (acesso: Acesso, base: BaseCrua, sha: string, mensagem: string, sinal?: AbortSignal) =>
   gravarArquivo(acesso, 'livros.json', mensagem, new TextEncoder().encode(serializarBase(base)), sha, sinal)
 
+const PESSOAL = 'contents/pessoal.json'
+
+export interface PessoalBaixado {
+  dados: PessoalCru
+  /** Vazio enquanto o arquivo não existe. */
+  sha: string
+  etag?: string
+}
+
+/** Metas, planos e desejos. Devolve `null` quando a cópia conhecida ainda é a atual. */
+export async function baixarPessoal(
+  acesso: Acesso,
+  conhecida?: { sha: string; etag?: string },
+  sinal?: AbortSignal,
+): Promise<PessoalBaixado | null> {
+  let arquivo: Response
+  try {
+    arquivo = await pedir(acesso, PESSOAL, 'application/vnd.github.object+json', sinal, conhecida?.etag)
+  } catch (erro) {
+    // O arquivo nasce na primeira meta, plano ou desejo.
+    if (erro instanceof ErroDeAcesso && erro.tipo === 'nao-encontrado') return conhecida?.sha === '' ? null : { dados: { versao: 1 }, sha: '' }
+    throw erro
+  }
+  if (arquivo.status === 304) return null
+  const sha = await lerSha(arquivo, sinal)
+  if (sha === conhecida?.sha) return null
+  const etag = arquivo.headers.get('ETag')
+  const conteudo = await pedir(acesso, `git/blobs/${sha}`, 'application/vnd.github.raw+json', sinal)
+  return { dados: lerPessoal(await corpo(() => conteudo.text(), sinal)), sha, ...(etag ? { etag } : {}) }
+}
+
+function lerPessoal(texto: string): PessoalCru {
+  let dados: unknown
+  try {
+    dados = JSON.parse(texto)
+  } catch {
+    dados = undefined
+  }
+  // Nunca grava por cima de um arquivo que não entende.
+  if (typeof dados !== 'object' || dados === null || (dados as PessoalCru).versao !== 1)
+    throw new ErroDeAcesso('base', 'O arquivo pessoal.json não está no formato esperado.')
+  return dados as PessoalCru
+}
+
+export async function gravarPessoal(acesso: Acesso, dados: PessoalCru, sha: string, mensagem: string, sinal?: AbortSignal) {
+  const bytes = new TextEncoder().encode(JSON.stringify(dados, null, 2) + '\n')
+  try {
+    return await gravarArquivo(acesso, 'pessoal.json', mensagem, bytes, sha || undefined, sinal)
+  } catch (erro) {
+    // Sem sha, o GitHub recusa se outro aparelho acabou de criar o arquivo.
+    if (!sha && erro instanceof ErroDeAcesso && erro.tipo === 'recusado') throw new ErroDeAcesso('conflito', erro.message)
+    throw erro
+  }
+}
+
 export async function gravarCapa(acesso: Acesso, caminho: string, foto: Blob, mensagem: string, sinal?: AbortSignal) {
   let sha: string | undefined
   try {
@@ -222,7 +278,7 @@ async function corpo<T>(ler: () => Promise<T>, sinal?: AbortSignal): Promise<T> 
 
 /** Devolve `null` se a imagem não existe no repositório. */
 export async function baixarCapa(acesso: Acesso, caminho: string, sinal?: AbortSignal): Promise<Blob | null> {
-  if (!/^capas\/[^/]+$/.test(caminho)) return null
+  if (!/^(capas|fotos)\/[^/]+$/.test(caminho)) return null
   try {
     const r = await pedir(acesso, `contents/${codificar(caminho)}`, 'application/vnd.github.raw+json', sinal)
     const dados = await corpo(() => r.arrayBuffer(), sinal)

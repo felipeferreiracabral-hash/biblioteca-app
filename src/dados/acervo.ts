@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { indexar, type LivroIndexado } from '../dominio/busca.ts'
 import { ordenarPorTitulo } from '../dominio/filtros.ts'
 import type { Livro } from '../dominio/livro.ts'
-import { aplicar, mensagemDoCommit, pedePesquisa, type LivroCru, type NovaOperacao, type Operacao } from '../dominio/operacoes.ts'
+import { aplicarPessoal, paraPessoal, PESSOAL_VAZIO, type Pessoal } from '../dominio/pessoal.ts'
+import { aplicar, caminhoDaFoto, mensagemDoCommit, pedePesquisa, type LivroCru, type MudarPessoal, type NovaOperacao, type Operacao } from '../dominio/operacoes.ts'
 import { esquecerRascunhos } from '../rascunho.ts'
 import { apagar, apagarCapas, apagarTudo, atualizarNaFila, gravar, ler, lerFila, type Acesso, type CopiaLocal } from './banco.ts'
 import { desfazerCapa, esquecerCapas, trocarCapa } from './capas.ts'
@@ -10,12 +11,15 @@ import {
   abrirIssue,
   baixarBase,
   baixarBaseCrua,
+  baixarPessoal,
   baixarVocabulario,
   ErroDeAcesso,
   gravarBase,
   gravarCapa,
+  gravarPessoal,
   paraConsulta,
   type BaseBaixada,
+  type PessoalBaixado,
   type Vocabulario,
 } from './github.ts'
 
@@ -25,6 +29,8 @@ export interface Estado {
   /** Ordenado por título. */
   indice: LivroIndexado[]
   porId: Map<string, Livro>
+  /** Metas, planos e desejos, com as alterações da fila. */
+  pessoal: Pessoal
   conferidaEm?: number
   /** Nomes das prateleiras, na ordem do vocabulário. */
   estantes: string[]
@@ -36,13 +42,14 @@ export interface Estado {
   salva?: Operacao
 }
 
-const INICIAL: Estado = { fase: 'abrindo', dono: '', indice: [], porId: new Map(), estantes: [], sincronizando: false, fila: [] }
+const INICIAL: Estado = { fase: 'abrindo', dono: '', indice: [], porId: new Map(), pessoal: PESSOAL_VAZIO, estantes: [], sincronizando: false, fila: [] }
 const INTERVALO = 5 * 60_000
 const TENTATIVAS = 6
 
 let estado = INICIAL
 let acesso: Acesso | undefined
 let copia: CopiaLocal | undefined
+let copiaPessoal: PessoalBaixado | undefined
 /** Fila do aparelho, inclusive de outro usuário que já se conectou aqui. */
 let fila: Operacao[] = []
 let ultimoId = 0
@@ -83,6 +90,9 @@ function camposDaCopia(c: CopiaLocal | undefined): Partial<Estado> {
   return {
     indice: indexar(ordenarPorTitulo(livros)),
     porId: new Map(livros.map((l) => [l.id, l])),
+    pessoal: paraPessoal(
+      minhas.reduce((dados, op) => (op.tipo === 'pessoal' ? aplicarPessoal(dados, op.pessoal) : dados), copiaPessoal?.dados ?? {}),
+    ),
     fila: minhas,
     ...(c ? { conferidaEm: c.conferidaEm } : {}),
   }
@@ -94,7 +104,12 @@ const comoErro = (erro: unknown) =>
 /** Abre a cópia do aparelho primeiro e só depois procura novidades na internet. */
 export async function iniciar(): Promise<void> {
   try {
-    ;[acesso, copia, fila] = await Promise.all([ler('geral', 'acesso'), ler('geral', 'copia'), lerFila()])
+    ;[acesso, copia, copiaPessoal, fila] = await Promise.all([
+      ler('geral', 'acesso'),
+      ler('geral', 'copia'),
+      ler('geral', 'pessoal'),
+      lerFila(),
+    ])
   } catch {
     // Navegação anônima ou armazenamento bloqueado: segue sem cópia local.
   }
@@ -105,7 +120,7 @@ export async function iniciar(): Promise<void> {
   const estantes = (await ler('geral', 'vocabulario').catch(() => undefined))?.estantes ?? []
   let campos: Partial<Estado> = {}
   try {
-    if (copia || fila.length) campos = camposDaCopia(copia)
+    if (copia || copiaPessoal || fila.length) campos = camposDaCopia(copia)
   } catch {
     // Cópia ilegível: baixa tudo de novo em vez de deixar a tela em branco.
     copia = undefined
@@ -147,11 +162,23 @@ async function executar(): Promise<void> {
       }
       if (signal.aborted) return
       await guardar(nova)
+      await atualizarPessoal(signal)
     }
   } catch (e) {
     erro ??= e
   }
   if (!signal.aborted) mudar({ sincronizando: false, erro: erro === undefined ? undefined : comoErro(erro) })
+}
+
+async function atualizarPessoal(sinal: AbortSignal): Promise<void> {
+  if (!acesso) return
+  const antes = copiaPessoal
+  const nova = await baixarPessoal(acesso, copiaPessoal, sinal)
+  // Uma gravação pode ter terminado durante o download: a cópia dela é mais nova.
+  if (sinal.aborted || !nova || atrasada(nova.sha) || copiaPessoal !== antes) return
+  copiaPessoal = nova
+  mudar(camposDaCopia(copia))
+  await gravar('geral', 'pessoal', nova).catch(() => undefined)
 }
 
 /** Uma gravação por vez, mesmo com o aplicativo aberto em duas abas. O sinal desiste da espera. */
@@ -192,13 +219,14 @@ async function enviarFila(sinal: AbortSignal): Promise<boolean> {
 }
 
 async function enviarOperacao(comAcesso: Acesso, op: Operacao, sinal: AbortSignal): Promise<void> {
-  const caminho = op.tipo === 'adicionar' ? op.livro.capa : op.tipo === 'editar' ? op.mudancas.capa : undefined
-  if (op.foto && !op.fotoEnviada && typeof caminho === 'string') {
+  const caminho = caminhoDaFoto(op)
+  if (op.foto && !op.fotoEnviada && caminho) {
     const { foto } = op
-    await insistir(() => gravarCapa(comAcesso, caminho, foto, `${mensagemDoCommit(op)} (capa)`, sinal), sinal)
+    await insistir(() => gravarCapa(comAcesso, caminho, foto, `${mensagemDoCommit(op)} (${caminho.startsWith('fotos/') ? 'foto' : 'capa'})`, sinal), sinal)
     op = { ...op, fotoEnviada: true }
     await trocarNaFila(op)
   }
+  if (op.tipo === 'pessoal') return enviarPessoal(comAcesso, op, sinal)
   let capaAntiga: unknown
   const nova = await insistir(async () => {
     const { base, sha } = await baixarBaseCrua(comAcesso, sinal)
@@ -224,6 +252,31 @@ async function enviarOperacao(comAcesso: Acesso, op: Operacao, sinal: AbortSigna
   // Se falhar, a execução diária da tarefa encontra o livro pelo estado da pesquisa.
   const seraExcluido = fila.some((o) => o.tipo === 'remover' && o.livroId === op.livroId && doDono(o))
   if (pedePesquisa(op) && !seraExcluido) await abrirIssue(comAcesso, op.titulo, op.livroId, sinal).catch(() => undefined)
+}
+
+async function enviarPessoal(comAcesso: Acesso, op: MudarPessoal, sinal: AbortSignal): Promise<void> {
+  const nova = await insistir(async () => {
+    let lido: PessoalBaixado
+    try {
+      lido = (await baixarPessoal(comAcesso, undefined, sinal))!
+    } catch (erro) {
+      // Um arquivo ilegível para só esta alteração, e não a fila inteira.
+      if (erro instanceof ErroDeAcesso && erro.tipo === 'base') throw new ErroDeAcesso('recusado', erro.message)
+      throw erro
+    }
+    const { dados: antes, sha } = lido
+    if (atrasada(sha)) throw new ErroDeAcesso('conflito', 'O GitHub ainda está atualizando os dados. Vamos tentar de novo.')
+    const dados = aplicarPessoal(antes, op.pessoal)
+    if (dados === antes) return { dados, sha }
+    const novoSha = await gravarPessoal(comAcesso, dados, sha, mensagemDoCommit(op), sinal)
+    substituidas.set(sha, Date.now())
+    if (novoSha) substituidas.delete(novoSha)
+    // Sem o sha novo, um valor que nunca coincide força a próxima leitura.
+    return { dados, sha: novoSha ?? '?' }
+  }, sinal)
+  copiaPessoal = nova
+  if (!sinal.aborted) await gravar('geral', 'pessoal', nova).catch(() => undefined)
+  await tirarDaFila(op)
 }
 
 /** Em conflito, relê a base e reaplica só esta operação. */
@@ -275,8 +328,8 @@ export async function registrar(nova: NovaOperacao): Promise<void> {
   } catch {
     throw new ErroDeAcesso('servidor', 'O aparelho não deixou guardar a alteração. Confira o espaço livre e tente de novo.')
   }
-  const caminho = op.tipo === 'adicionar' ? op.livro.capa : op.tipo === 'editar' ? op.mudancas.capa : undefined
-  if (op.foto && typeof caminho === 'string') await trocarCapa(caminho, op.foto).catch(() => undefined)
+  const caminho = caminhoDaFoto(op)
+  if (op.foto && caminho) await trocarCapa(caminho, op.foto).catch(() => undefined)
   fila = [...fila.filter((o) => o.id !== op.id), op]
   estado = { ...estado, salva: undefined }
   mostrarFila()
@@ -310,8 +363,8 @@ async function tirarDescartadas(op: Operacao) {
   const saem = op.tipo === 'adicionar' ? fila.filter((o) => o.livroId === op.livroId) : [op]
   for (const o of saem) {
     await apagar('fila', o.id)
-    const caminho = o.tipo === 'adicionar' ? o.livro.capa : o.tipo === 'editar' ? o.mudancas.capa : undefined
-    if (o.foto && typeof caminho === 'string') await desfazerCapa(caminho)
+    const caminho = caminhoDaFoto(o)
+    if (o.foto && caminho) await desfazerCapa(caminho)
   }
   fila = fila.filter((o) => !saem.some((s) => s.id === o.id))
   mostrarFila()
@@ -383,6 +436,8 @@ async function executarConexao(novo: Acesso, sinal: AbortSignal): Promise<void> 
   if (!mesmoDono) {
     esquecerCapas()
     await apagarCapas().catch(() => undefined)
+    copiaPessoal = undefined
+    await apagar('geral', 'pessoal').catch(() => undefined)
   }
   sinal.throwIfAborted()
   acesso = novo
@@ -398,6 +453,8 @@ async function executarConexao(novo: Acesso, sinal: AbortSignal): Promise<void> 
   mudar({ fase: 'pronto', dono: novo.dono, sincronizando: false, erro: undefined })
   // Uma gravação pode ter terminado durante a troca: envia o que restou e confere a base.
   if (temParaEnviar()) void sincronizar()
+  // Sem elas, a consulta aos livros já funciona: uma falha aqui fica para a próxima atualização.
+  else void atualizarPessoal(sessao.signal).catch(() => undefined)
 }
 
 function zerar() {
@@ -406,6 +463,7 @@ function zerar() {
   sessao = new AbortController()
   acesso = undefined
   copia = undefined
+  copiaPessoal = undefined
   fila = []
   substituidas.clear()
   esquecerRascunhos()
@@ -462,5 +520,6 @@ async function relerAparelho() {
   if (!acesso) return
   await relerFila()
   copia = (await ler('geral', 'copia').catch(() => undefined)) ?? copia
+  copiaPessoal = (await ler('geral', 'pessoal').catch(() => undefined)) ?? copiaPessoal
   if (acesso) mudar(camposDaCopia(copia))
 }

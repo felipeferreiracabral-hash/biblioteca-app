@@ -8,13 +8,14 @@ import { LivroDePe } from '../componentes/LivroDePe.tsx'
 import { useAcervo } from '../dados/acervo.ts'
 import { useCapa, type Foto } from '../dados/capas.ts'
 import { dia } from '../datas.ts'
+import { semEndereco } from '../dominio/conferencia.ts'
 import { alternarOpcao, CONSULTA_VAZIA, type ChaveFaceta } from '../dominio/filtros.ts'
 import { leituraAberta, mudarSituacao, type MudancaDoDiario } from '../dominio/diario.ts'
 import { dataDeHoje } from '../dominio/formulario.ts'
 import type { Livro, Status } from '../dominio/livro.ts'
 import { faixaPara, paletaDoLivro, tintaSobre } from '../dominio/marcador.ts'
-import { FORMATOS, maiuscula, nomeDaNota, nomeDoCampo, nomeDoIdioma, numero, STATUS } from '../dominio/rotulos.ts'
-import { enderecoDeEdicao, enderecoDoAcervo, voltar } from '../rota.ts'
+import { FORMATOS, maiuscula, nomeDaNota, nomeDoAno, nomeDoCampo, nomeDoIdioma, numero, STATUS } from '../dominio/rotulos.ts'
+import { enderecoDeEdicao, enderecoDoAcervo, enderecoDoAutor, voltar } from '../rota.ts'
 
 export function TelaLivro({ id }: { id: string }) {
   const { porId, conferidaEm } = useAcervo()
@@ -57,7 +58,7 @@ function Valores({ chave, valores }: { chave: ChaveFaceta; valores?: string[] | 
   return (
     <span className="valores">
       {valores.map((v) => (
-        <Ligacao key={v} para={enderecoDoAcervo(alternarOpcao(CONSULTA_VAZIA, chave, v))}>
+        <Ligacao key={v} para={chave === 'autor' ? enderecoDoAutor(v) : enderecoDoAcervo(alternarOpcao(CONSULTA_VAZIA, chave, v))}>
           {chave === 'idioma' || chave === 'original' ? nomeDoIdioma(v) : chave === 'genero' ? maiuscula(v) : v}
         </Ligacao>
       ))}
@@ -65,13 +66,11 @@ function Valores({ chave, valores }: { chave: ChaveFaceta; valores?: string[] | 
   )
 }
 
-/** As dúvidas guardam o endereço de onde vieram, que só atrapalha a leitura. */
-const semEndereco = (duvida: string) => duvida.replace(/\s*\(https?:\/\/[^\s)]*\)/g, '')
-
 const NOTAS = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5]
 
 function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefined; elemento: RefObject<HTMLDivElement | null> }) {
   const dados: [campo: keyof Livro, valor: ReactNode][] = [
+    ['local', <Valores chave="local" valores={l.local ? [l.local] : []} />],
     ['estante', <Valores chave="estante" valores={l.estante ? [l.estante] : []} />],
     ['editora', <Valores chave="editora" valores={l.editora ? [l.editora] : []} />],
     ['ano', l.ano],
@@ -86,7 +85,7 @@ function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefi
     ['volume', l.volume],
     ['tituloOriginal', l.tituloOriginal],
     ['idiomaOriginal', <Valores chave="original" valores={l.idiomaOriginal ? [l.idiomaOriginal] : []} />],
-    ['anoOriginal', l.anoOriginal],
+    ['anoOriginal', l.anoOriginal && nomeDoAno(l.anoOriginal)],
     ['genero', <Valores chave="genero" valores={l.genero ? [l.genero] : []} />],
     ['assuntos', <Valores chave="assunto" valores={l.assuntos} />],
     ['cdd', l.cdd],

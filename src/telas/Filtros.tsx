@@ -195,23 +195,25 @@ function CampoDeFaixa({ chave, consulta, aoMudar }: PropsDaFaixa) {
     setAte(novoAte)
     aoMudar(
       mudarFaixa(consulta, chave, {
-        ...(novoDe ? { de: Number(novoDe) } : {}),
-        ...(novoAte ? { ate: Number(novoAte) } : {}),
+        ...(valor(novoDe) !== undefined ? { de: valor(novoDe)! } : {}),
+        ...(valor(novoAte) !== undefined ? { ate: valor(novoAte)! } : {}),
       }),
     )
   }
-  const digitos = (texto: string) => texto.replace(/\D/g, '').slice(0, 5)
+  // Obra anterior a Cristo tem ano negativo.
+  const digitos = (texto: string) => (chave === 'anoOriginal' && texto.startsWith('-') ? '-' : '') + texto.replace(/\D/g, '').slice(0, 5)
+  const valor = (texto: string) => (/\d/.test(texto) ? Number(texto) : undefined)
   return (
     <fieldset>
       <legend>{FAIXAS[chave]}</legend>
       <div className="faixa">
         <label>
           De
-          <input inputMode="numeric" autoComplete="off" value={de} onChange={(e) => mudar(digitos(e.target.value), ate)} />
+          <input inputMode={chave === 'anoOriginal' ? 'text' : 'numeric'} autoComplete="off" value={de} onChange={(e) => mudar(digitos(e.target.value), ate)} />
         </label>
         <label>
           Até
-          <input inputMode="numeric" autoComplete="off" value={ate} onChange={(e) => mudar(de, digitos(e.target.value))} />
+          <input inputMode={chave === 'anoOriginal' ? 'text' : 'numeric'} autoComplete="off" value={ate} onChange={(e) => mudar(de, digitos(e.target.value))} />
         </label>
       </div>
       {de && ate && Number(de) > Number(ate) && (

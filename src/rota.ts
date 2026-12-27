@@ -84,6 +84,19 @@ export const enderecoDeEdicao = (id: string) => `#/livro/${encodeURIComponent(id
 export const ENDERECO_DO_DIARIO = '#/diario'
 export const enderecoDaAnotacao = (livroId: string, id?: string) =>
   `#/livro/${encodeURIComponent(livroId)}/anotacao${id ? `/${encodeURIComponent(id)}` : ''}`
+export const enderecoDoCartao = (livroId: string, id: string) => `${enderecoDaAnotacao(livroId, id)}/cartao`
+export const ENDERECOS = {
+  menu: '#/menu',
+  retrato: '#/retrato',
+  proxima: '#/proxima',
+  planos: '#/planos',
+  desejos: '#/desejos',
+  conferir: '#/conferir',
+  lugares: '#/lugares',
+} as const
+export const enderecoDoAutor = (nome: string) => `#/autor/${encodeURIComponent(nome)}`
+export const enderecoDoPlano = (id: string) => `#/planos/${encodeURIComponent(id)}`
+export const enderecoDoNovoComDesejo = (id: string) => `#/novo?desejo=${encodeURIComponent(id)}`
 export const enderecoDoLivro = (id: string) => `#/livro/${encodeURIComponent(id)}`
 
 /** Cada letra atualiza o endereço, mas só o começo da busca cria um passo para o voltar. */

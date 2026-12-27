@@ -40,6 +40,7 @@ function indexarLivro(livro: Livro): LivroIndexado {
       ...(livro.tradutores ?? []),
       livro.genero,
       livro.estante,
+      livro.local,
       ...(livro.assuntos ?? []),
       ...(livro.categorias ?? []),
       ...(livro.etiquetas ?? []),

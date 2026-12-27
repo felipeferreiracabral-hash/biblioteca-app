@@ -64,6 +64,7 @@ A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. El
 - **Livro novo com foto:** envie primeiro a imagem e depois o `livros.json`. Se a segunda gravação falhar, a operação continua na fila.
 - **Fila:** cada alteração é um registro na tabela `fila` do IndexedDB (`src/dominio/operacoes.ts`) e só sai dela depois da confirmação do GitHub ou se a pessoa descartar. Guarde só os campos mudados: repetir a operação não pode mudar nada, porque a resposta do GitHub pode se perder. A alteração impossível, como editar um livro já removido, para e espera a pessoa, sem prender as outras.
 - **Vocabulário:** gêneros, assuntos e estantes vêm de `vocabulario.json`, em `biblioteca-dados`, pela mesma API. Não copie a lista para este repositório.
+- **`pessoal.json`:** metas, planos de leitura e lista de desejos ficam em `biblioteca-dados`, fora de `livros.json`, para nenhuma ferramenta de catalogação mexer neles (`src/dominio/pessoal.ts`). Usa a mesma fila. Cada meta, plano, livro de um plano e desejo é um item, gravado pelo `id`. O arquivo nasce na primeira gravação, e um arquivo ilegível nunca é sobrescrito.
 - **Issue:** crie depois do commit. Se falhar, não mostre erro de cadastro: a execução diária encontra o livro.
 - Ao editar, preserve campos que o aplicativo não conhece.
 - Mensagens de commit: `Adiciona: <título>`, `Edita: <título>`, `Remove: <título>`. O commit da foto termina em `(capa)`. Excluir um livro não apaga a foto dele do repositório.
@@ -100,11 +101,12 @@ Estes campos não vêm do CSV:
 | Campo | Tipo | Quem preenche |
 |---|---|---|
 | `capa` | caminho, como `capas/<id>.jpg` | foto da pessoa ou pesquisa |
-| `tituloOriginal`, `idiomaOriginal`, `anoOriginal` | texto, código, número | pesquisa |
+| `tituloOriginal`, `idiomaOriginal`, `anoOriginal` | texto, código, número (negativo se antes de Cristo) | pesquisa |
 | `genero` | um termo de `vocabulario.json` | pesquisa |
 | `assuntos` | até 3 termos de `vocabulario.json` | pesquisa |
 | `leituras` | lista de `{ id, inicio, fim, pagina }`: uma por vez que o livro foi lido | aplicativo |
-| `anotacoes` | lista de `{ id, tipo, texto, pagina, criadaEm }`, com `tipo` `citacao` ou `anotacao` | aplicativo |
+| `anotacoes` | lista de `{ id, tipo, texto, pagina, foto, criadaEm }`, com `tipo` `citacao` ou `anotacao`. `foto` é o caminho da foto da página, em `fotos/`; com ela, o texto pode ficar vazio | aplicativo |
+| `local` | onde o livro está na casa, em texto livre, como `Sala, prateleira 2` | aplicativo |
 | `estante` | um nome da lista `estantes` de `vocabulario.json`: a prateleira da tela inicial | pesquisa |
 | `resumo` | um parágrafo curto, até 400 caracteres, sobre o que é o livro | pesquisa |
 | `cdd` | classe da CDD sugerida pelo assunto | pesquisa |
@@ -187,11 +189,28 @@ As fontes ficam gravadas em `fontes`, mas não aparecem na tela, nem os endereç
 
 - Tocar em "Lendo" registra o dia de início, e em "Lido", o de término (`src/dominio/diario.ts`). Desfazer no mesmo dia não deixa registro falso. Passar direto de "Não lido" a "Lido" não registra data: o livro pode ter sido lido há anos.
 - Na tela do livro: página em que parou, enquanto está lendo, leituras com datas corrigíveis e citações e anotações.
+- **Foto da página:** até 1600 px, para as letras continuarem legíveis. Cada foto tem um nome novo.
+- **Cartão de citação:** imagem desenhada no aparelho (`src/cartao.ts`), para compartilhar ou baixar. Trecho longo aumenta a altura e nunca é cortado.
+- **Citação do dia:** a tela inicial abre com uma citação guardada, a mesma durante o dia inteiro.
+- **Meta do ano:** conta as leituras com data de término no ano e mostra o ritmo necessário.
 - O botão de livro aberto, no menu do topo, abre o diário de todos os livros: leituras por ano e citações.
 - `leituras` e `anotacoes` são gravadas item por item, pelo `id`, e nunca como lista inteira, para um aparelho não apagar o que outro escreveu.
 - É conteúdo da pessoa. O Claude não preenche nem corrige esses campos.
 
-### 5. Configurações
+### 5. Menu
+
+O botão de três linhas, no topo da tela inicial, leva a:
+
+- **O que ler agora:** sorteia um não lido pela estante e pelo tamanho, sem repetir até todos saírem.
+- **Planos de leitura:** listas próprias, em ordem, com o avanço de cada uma.
+- **Lista de desejos:** escanear diz se a pessoa já tem o livro. "Comprei" abre o cadastro preenchido, e salvar tira o livro da lista.
+- **Retrato da biblioteca:** obras por século, autores, estantes e línguas. Cada linha abre os livros dela.
+- **Lugares na casa:** marca vários livros e grava o lugar de todos em um commit só.
+- **Conferência rápida:** um livro por vez, primeiro os que têm sugestão pronta. `src/dominio/conferencia.ts` lê os textos de `revisar`: se a pesquisa mudar a forma de escrevê-los, ajuste as duas pontas.
+
+O nome do autor, na tela do livro, abre a página dele, com as obras em ordem cronológica e as citações guardadas.
+
+### 6. Configurações
 
 Chave de acesso, situação da sincronização, última atualização, operações pendentes, exportar CSV e JSON, esquecer este aparelho.
 
@@ -225,7 +244,8 @@ Faça uma fase por vez, em pull request própria, e pare para a pessoa testar no
 | 2. Consulta (feita) | Configuração da chave, acervo, busca, filtros, tela do livro, instalação e publicação | A pessoa instala no celular, busca sem acento, combina filtros e consulta em modo avião |
 | 3. Cadastro (feita) | Adicionar com foto, editar, excluir, fila offline, conflitos e acionamento do Claude | Um livro cadastrado no celular aparece em `biblioteca-dados`, é completado pelo Claude e volta para o aplicativo com fontes |
 | Diário de leitura (em teste no celular) | Datas, página atual, citações e anotações | A pessoa registra uma leitura e uma citação no celular e as encontra no diário |
-| 4. Conforto | Código de barras (em teste no celular), exportação, tela para revisar dados incompletos | Definir com a pessoa depois do uso real |
+| Onze ideias (em teste no celular) | Cartão, citação do dia, meta, planos, página de autor, lugares, foto da página, retrato, sorteio, desejos e conferência | A pessoa usa cada uma no celular |
+| 4. Conforto | Exportação de CSV e JSON | Definir com a pessoa depois do uso real |
 
 Fora do escopo: contas de usuário, recursos sociais, recomendações por IA, loja de aplicativos, empréstimos e sincronização com o Bookshelf. Depois da importação, `livros.json` é a base oficial. Não reimporte o CSV por cima dela.
 

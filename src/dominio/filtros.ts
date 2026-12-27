@@ -1,6 +1,6 @@
 import { criarBusca, type LivroIndexado } from './busca.ts'
 import type { Livro } from './livro.ts'
-import { FORMATOS, maiuscula, nomeDaNota, nomeDoIdioma, STATUS } from './rotulos.ts'
+import { FORMATOS, maiuscula, nomeDaNota, nomeDoAno, nomeDoIdioma, STATUS } from './rotulos.ts'
 
 interface Faceta {
   nome: string
@@ -37,6 +37,7 @@ export const FACETAS = {
   editora: { nome: 'Editora', valores: (l) => um(l.editora) },
   idioma: { nome: 'Idioma do texto', valores: (l) => l.idiomas ?? [], rotulo: nomeDoIdioma },
   original: { nome: 'Idioma original', valores: (l) => um(l.idiomaOriginal), rotulo: nomeDoIdioma },
+  local: { nome: 'Lugar na casa', valores: (l) => um(l.local) },
   etiqueta: { nome: 'Etiqueta', valores: (l) => l.etiquetas ?? [] },
   formato: {
     nome: 'Formato',
@@ -79,7 +80,7 @@ export interface Faixa {
   ate?: number
 }
 
-export const FAIXAS = { ano: 'Ano', paginas: 'Páginas' } as const
+export const FAIXAS = { ano: 'Ano da edição', anoOriginal: 'Ano da obra', paginas: 'Páginas' } as const
 export type ChaveFaixa = keyof typeof FAIXAS
 export const CHAVES_DE_FAIXA = Object.keys(FAIXAS) as ChaveFaixa[]
 
@@ -89,6 +90,7 @@ export const ORDENS = {
   autor: 'Autor',
   'ano-novo': 'Ano, do mais novo',
   'ano-antigo': 'Ano, do mais antigo',
+  'obra-antiga': 'Obra, da mais antiga',
   'paginas-menos': 'Páginas, do mais curto',
   'paginas-mais': 'Páginas, do mais longo',
   recentes: 'Inclusão, mais recente',
@@ -124,7 +126,7 @@ export function lerConsulta(parametros: URLSearchParams): Consulta {
     if (valores.length) consulta.opcoes[chave] = valores
   }
   for (const chave of CHAVES_DE_FAIXA) {
-    const partes = /^(\d*)-(\d*)$/.exec(parametros.get(chave) ?? '')
+    const partes = /^(-?\d+)?-(-?\d+)?$/.exec(parametros.get(chave) ?? '')
     if (!partes || (!partes[1] && !partes[2])) continue
     consulta.faixas[chave] = {
       ...(partes[1] ? { de: Number(partes[1]) } : {}),
@@ -177,6 +179,10 @@ function nomeDaFaixa(chave: ChaveFaixa, { de, ate }: Faixa): string {
   if (chave === 'ano') {
     if (de !== undefined && ate !== undefined) return de === ate ? `Ano ${de}` : `De ${de} a ${ate}`
     return de !== undefined ? `Desde ${de}` : `Até ${ate}`
+  }
+  if (chave === 'anoOriginal') {
+    if (de !== undefined && ate !== undefined) return `Obras de ${nomeDoAno(de)} a ${nomeDoAno(ate)}`
+    return de !== undefined ? `Obras desde ${nomeDoAno(de)}` : `Obras até ${nomeDoAno(ate!)}`
   }
   if (de !== undefined && ate !== undefined) return `${de} a ${ate} páginas`
   return de !== undefined ? `${de} páginas ou mais` : `Até ${ate} páginas`
@@ -251,6 +257,7 @@ const COMPARACOES: Record<Exclude<Ordem, 'relevancia'>, (a: Livro, b: Livro) => 
   autor: porValor((l) => l.autores?.[0], comparador.compare),
   'ano-novo': porValor((l) => l.ano, decrescente),
   'ano-antigo': porValor((l) => l.ano, crescente),
+  'obra-antiga': porValor((l) => l.anoOriginal, crescente),
   'paginas-menos': porValor((l) => l.paginas, crescente),
   'paginas-mais': porValor((l) => l.paginas, decrescente),
   recentes: porValor((l) => l.adicionadoEm, (a, b) => texto(b, a)),

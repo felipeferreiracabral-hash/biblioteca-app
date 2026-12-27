@@ -2,7 +2,7 @@ import type { Anotacao, Leitura, Livro } from './livro.ts'
 
 const TEXTOS = [
   'subtitulo', 'isbn', 'editora', 'formato', 'serie', 'volume', 'descricao', 'resumo', 'adicionadoEm', 'capa',
-  'tituloOriginal', 'idiomaOriginal', 'genero', 'estante', 'cdd',
+  'tituloOriginal', 'idiomaOriginal', 'genero', 'estante', 'cdd', 'local',
 ]
 const NUMEROS = ['ano', 'paginas', 'nota', 'exemplares', 'anoOriginal']
 const LISTAS = [
@@ -46,10 +46,11 @@ function comoLeituras(v: unknown): Leitura[] | undefined {
 
 function comoAnotacoes(v: unknown): Anotacao[] | undefined {
   const itens = comId(v).flatMap((i) => {
-    const texto = comoTexto(i.texto)
-    if (!texto) return []
+    const texto = comoTexto(i.texto) ?? ''
+    const foto = comoTexto(i.foto)
+    if (!texto && !foto) return []
     const tipo = i.tipo === 'citacao' ? 'citacao' : 'anotacao'
-    return [semVazios({ id: i.id, tipo, texto, pagina: comoNumero(i.pagina), criadaEm: comoTexto(i.criadaEm) }) as Anotacao]
+    return [semVazios({ id: i.id, tipo, texto, pagina: comoNumero(i.pagina), foto, criadaEm: comoTexto(i.criadaEm) }) as Anotacao]
   })
   return itens.length ? itens : undefined
 }

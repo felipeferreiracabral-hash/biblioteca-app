@@ -1,6 +1,6 @@
 import type { Livro } from '../dominio/livro.ts'
 import type { Operacao } from '../dominio/operacoes.ts'
-import type { Vocabulario } from './github.ts'
+import type { PessoalBaixado, Vocabulario } from './github.ts'
 
 /** Cópia local no aparelho. A chave de acesso fica aqui e em nenhum outro lugar. */
 const NOME = 'biblioteca-pessoal'
@@ -25,7 +25,7 @@ export interface CapaGuardada {
 }
 
 interface Tabelas {
-  geral: { acesso: Acesso; copia: CopiaLocal; vocabulario: Vocabulario }
+  geral: { acesso: Acesso; copia: CopiaLocal; vocabulario: Vocabulario; pessoal: PessoalBaixado }
   capas: Record<string, CapaGuardada>
   /** Alterações que o GitHub ainda não confirmou. Cada uma é um registro, para duas abas não se atropelarem. */
   fila: Record<string, Operacao>
