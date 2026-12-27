@@ -200,6 +200,7 @@ Chave de acesso, situação da sincronização, última atualização, operaçõ
 - Desenhe primeiro para 360 px de largura. Alvos de toque de pelo menos 44 px, sem rolagem horizontal.
 - Busca e filtro respondem em menos de 100 ms com 2.000 livros.
 - Testes obrigatórios: normalização de texto, busca, combinação de filtros, validação de ISBN, importação, codificação UTF-8, conflito 409 e fila offline.
+- A versão nova do aplicativo é baixada sozinha e entra quando a pessoa toca em "Atualizar", no aviso (`src/versao.ts`). Sem o toque, só entra quando todas as janelas são fechadas. Nunca recarregue no meio do uso.
 - Controles com rótulo acessível e contraste adequado.
 
 ### Identidade visual

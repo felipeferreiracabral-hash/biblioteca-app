@@ -1,5 +1,6 @@
 import { useAcervo } from '../dados/acervo.ts'
 import { momento } from '../datas.ts'
+import { usarVersaoNova, useVersaoNova } from '../versao.ts'
 import { Icone } from './Icone.tsx'
 import { Ligacao } from './Ligacao.tsx'
 
@@ -7,9 +8,22 @@ import { Ligacao } from './Ligacao.tsx'
 export function Aviso({ pendencias = true }: { pendencias?: boolean }) {
   return (
     <>
+      <VersaoNova />
       <Falha />
       {pendencias && <Pendencias />}
     </>
+  )
+}
+
+function VersaoNova() {
+  if (!useVersaoNova()) return null
+  return (
+    <div className="aviso-leve versao-nova" role="status">
+      Há uma versão nova do aplicativo.
+      <button type="button" className="botao" onClick={usarVersaoNova}>
+        Atualizar
+      </button>
+    </div>
   )
 }
 

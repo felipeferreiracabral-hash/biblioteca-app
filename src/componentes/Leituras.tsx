@@ -172,7 +172,8 @@ function DatasDaLeitura({ livro, leitura, anotar, aoFechar }: { livro: Livro; le
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const hoje = dataDeHoje()
-  const emCurso = leitura !== undefined && !leitura.fim
+  // Livro que já estava em "Lendo" antes do diário não tem leitura em curso: dá para informar só o começo.
+  const emCurso = leitura ? !leitura.fim : livro.status === 'lendo' && !leituraAberta(livro)
   useEffect(() => dialogo.current?.showModal(), [])
 
   const gravar = async (mudanca: MudancaDoDiario) => {
@@ -194,7 +195,7 @@ function DatasDaLeitura({ livro, leitura, anotar, aoFechar }: { livro: Livro; le
           setErro(problema)
           if (problema) return
           // Informar o término da leitura em curso é o mesmo que terminar o livro.
-          const terminou = fim && ((emCurso && livro.status === 'lendo') || (!leitura && livro.status === 'nao-lido'))
+          const terminou = fim && ((leitura && emCurso && livro.status === 'lendo') || (!leitura && livro.status === 'nao-lido'))
           void gravar({
             mudancas: terminou ? { status: 'lido' } : {},
             leituras: { [leitura?.id ?? crypto.randomUUID()]: { inicio: inicio || null, fim: fim || null } },
