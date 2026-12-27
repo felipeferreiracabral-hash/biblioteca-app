@@ -60,7 +60,7 @@ A tarefa usa a assinatura do Claude da pessoa e não exige computador ligado. El
 - **Conflito (409):** releia a base, reaplique somente a operação pendente e tente de novo. Nunca sobrescreva a versão remota com a cópia local inteira.
 - **Acentos:** converta para bytes UTF-8 com `TextEncoder` antes do Base64. `btoa` direto falha ou corrompe caracteres.
 - **Sem internet:** guarde a operação em uma fila local, mostre "pendente de envio" e envie quando a conexão voltar. Só mostre "salvo" depois da confirmação do GitHub.
-- **Capas:** ficam em arquivos separados. Baixe sob demanda pela mesma API, guarde no IndexedDB e mostre um marcador com as iniciais quando não houver capa. Não baixe todas de uma vez.
+- **Capas:** ficam em arquivos separados. Baixe sob demanda pela mesma API, guarde no IndexedDB e mostre a capa desenhada quando não houver foto. Não baixe todas de uma vez.
 - **Livro novo com foto:** envie primeiro a imagem e depois o `livros.json`. Se a segunda gravação falhar, a operação continua na fila.
 - **Issue:** crie depois do commit. Se falhar, não mostre erro de cadastro: a execução diária encontra o livro.
 - Ao editar, preserve campos que o aplicativo não conhece.
@@ -144,7 +144,7 @@ O script gera um relatório com o que foi normalizado e o que ficou para revisã
 
 ### 1. Acervo (inicial)
 
-- Campo de busca fixo no topo, com resultado a cada letra digitada.
+- Campo de busca sempre à vista, com resultado a cada letra digitada.
 - Busca em título, subtítulo, autores, tradutores, editora, série, assuntos, categorias, etiquetas, título original e ISBN. A descrição entra só se a pessoa ligar essa opção.
 - Ignora acentos e maiúsculas (`dostoievski` encontra `Dostoiévski`). Várias palavras: todas precisam aparecer, em qualquer campo e ordem.
 - Relevância: título, depois autor, depois os demais campos.
@@ -180,18 +180,21 @@ Chave de acesso, situação da sincronização, última atualização, operaçõ
 
 ## Requisitos de qualidade
 
-- Desenhe primeiro para 360 px de largura. Alvos de toque de pelo menos 44 px, tema claro e escuro, sem rolagem horizontal.
+- Desenhe primeiro para 360 px de largura. Alvos de toque de pelo menos 44 px, sem rolagem horizontal.
 - Busca e filtro respondem em menos de 100 ms com 2.000 livros.
 - Testes obrigatórios: normalização de texto, busca, combinação de filtros, validação de ISBN, importação, codificação UTF-8, conflito 409 e fila offline.
 - Controles com rótulo acessível e contraste adequado.
 
 ### Identidade visual
 
-Pedido da pessoa: elegante, intelectual, minimalista e intuitiva, com o azul-marinho como referência.
+Escolhida pela pessoa entre três propostas: a "Noturno" com a estante da "Estante". Quer impressionar pela qualidade visual, com simplicidade e elegância.
 
-- **Cor:** azul-marinho sobre branco, sem segunda cor de destaque. Vermelho só para erro e para apagar. As cores ficam em variáveis no topo de `src/estilos.css`.
-- **Fonte:** Open Sans, com os arquivos no próprio projeto. A hierarquia vem do peso e do tamanho, não de enfeites.
-- **Capas:** livro sem foto recebe uma capa desenhada com as iniciais do título, em um tom de azul que se repete para a mesma pessoa autora.
+- **Cor:** fundo azul-noite e um único tema, escuro. A cor vem dos livros. Marfim marca a ação principal e a opção escolhida. Vermelho só para erro e para apagar. As cores ficam em variáveis no topo de `src/estilos.css`, e as das capas em `src/dominio/marcador.ts`.
+- **Fontes:** Bodoni Moda nos títulos e Instrument Sans no resto, com os arquivos no próprio projeto.
+- **Estante:** a tela inicial mostra os livros de pé, em prateleiras por gênero. Livro sem gênero fica pela letra do sobrenome do autor. A largura da lombada acompanha as páginas. Busca, filtros ou "Ver em lista" trocam a estante por uma lista.
+- **Capas:** a capa é sempre a foto original da pessoa, na proporção da foto. Na tela do livro ele aparece em volume, com a lombada na cor predominante da foto. Sem foto, o aplicativo desenha uma capa com cores que se repetem para a mesma pessoa autora.
+- **Situação de leitura:** botões "Não lido", "Lendo" e "Lido", de que a pessoa gostou. No acervo filtram. Na tela do livro entram na fase 3, junto com a gravação.
+- **Busca:** barra embaixo, ao alcance do polegar. Sobe para o topo enquanto a pessoa digita.
 
 ## Fases
 

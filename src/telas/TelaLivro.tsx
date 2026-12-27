@@ -1,30 +1,38 @@
-import type { ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Aviso } from '../componentes/Aviso.tsx'
 import { Barra } from '../componentes/Barra.tsx'
-import { Capa } from '../componentes/Capa.tsx'
 import { Ligacao } from '../componentes/Ligacao.tsx'
+import { LivroDePe } from '../componentes/LivroDePe.tsx'
 import { useAcervo } from '../dados/acervo.ts'
+import { useCapa, type Foto } from '../dados/capas.ts'
 import { dia } from '../datas.ts'
 import { alternarOpcao, CONSULTA_VAZIA, type ChaveFaceta } from '../dominio/filtros.ts'
 import type { Livro } from '../dominio/livro.ts'
+import { faixaPara, paletaDoLivro, tintaSobre } from '../dominio/marcador.ts'
 import { FORMATOS, nomeDaNota, nomeDoCampo, nomeDoIdioma, numero, STATUS } from '../dominio/rotulos.ts'
 import { enderecoDoAcervo } from '../rota.ts'
 
 export function TelaLivro({ id }: { id: string }) {
   const { porId, conferidaEm } = useAcervo()
   const livro = porId.get(id)
+  const elemento = useRef<HTMLDivElement>(null)
+  const foto = useCapa(livro?.capa, elemento)
+  const faixa = livro && faixaPara(foto?.cor ?? paletaDoLivro(livro).fundo)
   return (
-    <>
+    <div
+      className={faixa ? 'tela-livro' : undefined}
+      style={faixa ? ({ '--faixa': faixa, '--sobre-faixa': tintaSobre(faixa) } as CSSProperties) : undefined}
+    >
       <Barra titulo="Livro" />
       <main className="conteudo">
         <Aviso />
         {livro ? (
-          <Ficha livro={livro} />
+          <Ficha livro={livro} foto={foto} elemento={elemento} />
         ) : (
           <p className="vazio">{conferidaEm ? 'Este livro não está mais na base.' : 'Os livros ainda não foram baixados.'}</p>
         )}
       </main>
-    </>
+    </div>
   )
 }
 
@@ -57,7 +65,7 @@ function Fonte({ endereco }: { endereco: string }) {
   )
 }
 
-function Ficha({ livro: l }: { livro: Livro }) {
+function Ficha({ livro: l, foto, elemento }: { livro: Livro; foto: Foto | undefined; elemento: RefObject<HTMLDivElement | null> }) {
   const dados: [campo: keyof Livro, valor: ReactNode][] = [
     ['editora', <Valores chave="editora" valores={l.editora ? [l.editora] : []} />],
     ['ano', l.ano],
@@ -90,8 +98,8 @@ function Ficha({ livro: l }: { livro: Livro }) {
   return (
     <article className="ficha">
       <div className="ficha-topo">
-        <Capa livro={l} grande />
-        <div>
+        <LivroDePe livro={l} foto={foto} elemento={elemento} />
+        <div className="ficha-nome">
           <h2>{l.titulo}</h2>
           {l.subtitulo && <p className="subtitulo">{l.subtitulo}</p>}
           {l.autores?.length ? <Valores chave="autor" valores={l.autores} /> : <p className="nota">Autor não informado</p>}

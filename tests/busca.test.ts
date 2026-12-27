@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { indexar } from '../src/dominio/busca.ts'
 import { consultar, CONSULTA_VAZIA, ordenarPorTitulo } from '../src/dominio/filtros.ts'
-import { corDaCapa, iniciais } from '../src/dominio/marcador.ts'
 import { normalizar } from '../src/dominio/texto.ts'
 import { gerarLivros, LIVROS } from './acervo-ficticio.ts'
 
@@ -63,18 +62,5 @@ describe('busca', () => {
     const inicio = performance.now()
     consultar(grande, { ...CONSULTA_VAZIA, texto: 'farol pessoa 1', comDescricao: true })
     expect(performance.now() - inicio).toBeLessThan(100)
-  })
-})
-
-describe('marcador de capa', () => {
-  it('usa as iniciais das palavras com sentido', () => {
-    expect(iniciais('O Farol Imaginário')).toBe('FI')
-    expect(iniciais('Água de Outono')).toBe('ÁO')
-    expect(iniciais('A')).toBe('A')
-    expect(iniciais('???')).toBe('')
-  })
-
-  it('repete a cor para a mesma pessoa autora', () => {
-    expect(corDaCapa(LIVROS[0]!)).toBe(corDaCapa(LIVROS[2]!))
   })
 })

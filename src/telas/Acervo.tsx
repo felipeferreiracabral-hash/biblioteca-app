@@ -1,6 +1,7 @@
-import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Aviso } from '../componentes/Aviso.tsx'
 import { Capa } from '../componentes/Capa.tsx'
+import { Estante } from '../componentes/Estante.tsx'
 import { Icone } from '../componentes/Icone.tsx'
 import { Ligacao } from '../componentes/Ligacao.tsx'
 import { useAcervo } from '../dados/acervo.ts'
@@ -13,36 +14,19 @@ import {
   type Consulta,
   type Ordem,
 } from '../dominio/filtros.ts'
-import type { Livro } from '../dominio/livro.ts'
+import { comStatus, consultaDaEstante, mostraEstante, statusUnico } from '../dominio/estante.ts'
+import type { Livro, Status } from '../dominio/livro.ts'
 import { contarLivros, STATUS } from '../dominio/rotulos.ts'
-import { abrir, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir, veioDoVoltar } from '../rota.ts'
+import { abrir, buscar, enderecoDoAcervo, enderecoDoLivro, enderecoDosFiltros, substituir } from '../rota.ts'
+import { limiteInicial, useRolagem } from '../rolagem.ts'
 
 const LOTE = 40
-const CHAVE_DA_ROLAGEM = 'biblioteca-pessoal:rolagem'
-/** Onde a pessoa estava em cada lista, para o voltar devolver ao mesmo ponto. */
-interface Posicao {
-  altura: number
-  limite: number
-}
-const posicoes = new Map<string, Posicao>(lerPosicoes())
-
-/** O celular pode descartar o aplicativo em segundo plano: a aba lembra as posições. */
-function lerPosicoes(): [string, Posicao][] {
-  try {
-    return JSON.parse(sessionStorage.getItem(CHAVE_DA_ROLAGEM) ?? '[]') as [string, Posicao][]
-  } catch {
-    return []
-  }
-}
-
-function guardarPosicoes() {
-  try {
-    sessionStorage.setItem(CHAVE_DA_ROLAGEM, JSON.stringify([...posicoes].slice(-20)))
-  } catch {
-    // Armazenamento bloqueado: as posições valem só enquanto o aplicativo estiver aberto.
-  }
-}
-
+const SITUACOES: [valor: Status | undefined, nome: string][] = [
+  [undefined, 'Todos'],
+  ['nao-lido', 'Não lidos'],
+  ['lendo', 'Lendo'],
+  ['lido', 'Lidos'],
+]
 export function Acervo({ consulta }: { consulta: Consulta }) {
   const { indice, conferidaEm, sincronizando } = useAcervo()
   const endereco = enderecoDoAcervo(consulta)
@@ -55,6 +39,10 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
   )
   const ativos = filtrosAtivos(consulta)
   const temBusca = consulta.texto.trim() !== ''
+  const emEstante = mostraEstante(consulta)
+  const situacao = statusUnico(consulta)
+  // A situação escolhida já aparece marcada nos botões.
+  const etiquetas = situacao ? ativos.filter((f) => f.id !== `status:${situacao}`) : ativos
 
   return (
     <>
@@ -65,37 +53,23 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
           <span className="so-leitor">Configurações</span>
         </Ligacao>
       </header>
-      <CampoDeBusca consulta={consulta} />
-      <main>
+      <main className="acervo">
         <Aviso />
-        <div className="ferramentas">
-          <button
-            type="button"
-            className="botao"
-            onClick={() => abrir(enderecoDosFiltros(consulta))}
-            aria-label={ativos.length ? `Filtros, ${ativos.length} ativos` : 'Filtros'}
-          >
-            <Icone nome="filtros" />
-            Filtros
-            {ativos.length > 0 && <span className="contador">{ativos.length}</span>}
-          </button>
-          <label className="ordenar">
-            <span className="so-leitor">Ordenar por</span>
-            <select
-              value={ordemEfetiva(consulta)}
-              onChange={(e) => substituir(enderecoDoAcervo({ ...consulta, ordem: e.target.value as Ordem }))}
+        <div className="situacao" role="group" aria-label="Situação de leitura">
+          {SITUACOES.map(([valor, nome]) => (
+            <button
+              key={nome}
+              type="button"
+              aria-pressed={valor ? situacao === valor : !consulta.opcoes.status?.length}
+              onClick={() => abrir(enderecoDoAcervo(comStatus(consulta, valor)))}
             >
-              {Object.entries(ORDENS).map(([valor, nome]) => (
-                <option key={valor} value={valor} disabled={valor === 'relevancia' && !temBusca}>
-                  {nome}
-                </option>
-              ))}
-            </select>
-          </label>
+              {nome}
+            </button>
+          ))}
         </div>
-        {ativos.length > 0 && (
+        {etiquetas.length > 0 && (
           <ul className="ativos" aria-label="Filtros ativos">
-            {ativos.map((f) => (
+            {etiquetas.map((f) => (
               <li key={f.id}>
                 <button type="button" onClick={() => abrir(enderecoDoAcervo(f.sem))} aria-label={`Remover filtro ${f.nome}`}>
                   <span>{f.nome}</span>
@@ -110,36 +84,71 @@ export function Acervo({ consulta }: { consulta: Consulta }) {
             </li>
           </ul>
         )}
-        <p className="total" role="status">
-          {!conferidaEm ? (sincronizando ? 'Baixando os livros…' : 'Nenhum livro neste aparelho') : contarLivros(livros.length)}
-        </p>
+        <div className="ferramentas">
+          <p className="total" role="status">
+            {!conferidaEm ? (sincronizando ? 'Baixando os livros…' : 'Nenhum livro neste aparelho') : contarLivros(livros.length)}
+          </p>
+          {livros.length > 0 &&
+            (emEstante ? (
+              <button
+                type="button"
+                className="botao-texto"
+                onClick={() => abrir(enderecoDoAcervo({ ...consulta, ordem: 'titulo' }))}
+              >
+                Ver em lista
+              </button>
+            ) : (
+              <button type="button" className="botao-texto" onClick={() => abrir(enderecoDoAcervo(consultaDaEstante(consulta)))}>
+                Ver na estante
+              </button>
+            ))}
+        </div>
+        {!emEstante && (
+          <label className="ordenar">
+            <span>Ordem</span>
+            <select
+              value={ordemEfetiva(consulta)}
+              onChange={(e) => substituir(enderecoDoAcervo({ ...consulta, ordem: e.target.value as Ordem }))}
+            >
+              {Object.entries(ORDENS).map(([valor, nome]) => (
+                <option key={valor} value={valor} disabled={valor === 'relevancia' && !temBusca}>
+                  {nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {livros.length > 0 ? (
-          <Lista key={adiada} endereco={adiada} livros={livros} />
+          emEstante ? (
+            <Estante key={adiada} endereco={adiada} livros={livros} destacarLeitura={!situacao} />
+          ) : (
+            <Lista key={adiada} endereco={adiada} livros={livros} />
+          )
         ) : (
           conferidaEm !== undefined && <SemResultado consulta={consulta} temFiltros={ativos.length > 0} vazia={!indice.length} />
         )}
       </main>
+      <CampoDeBusca consulta={consulta} filtros={ativos.length} />
     </>
   )
 }
 
-export function esquecerPosicoes(): void {
-  posicoes.clear()
-  guardarPosicoes()
-}
-
-function CampoDeBusca({ consulta }: { consulta: Consulta }) {
+/** Fica embaixo, ao alcance do polegar, e sobe enquanto a pessoa digita, para o teclado não cobrir. */
+function CampoDeBusca({ consulta, filtros }: { consulta: Consulta; filtros: number }) {
   const campo = useRef<HTMLInputElement>(null)
+  const [digitando, setDigitando] = useState(false)
   const mudar = (texto: string) => buscar(consulta, { ...consulta, texto })
   return (
     <form
-      className="busca"
+      className={digitando || consulta.texto ? 'busca busca-no-topo' : 'busca'}
       role="search"
       onSubmit={(e) => {
         e.preventDefault()
         // Fecha o teclado do celular para mostrar os resultados.
         campo.current?.blur()
       }}
+      // Tocar nos botões da barra não tira o foco do campo: ela mudaria de lugar no meio do toque.
+      onMouseDown={(e) => e.target !== campo.current && document.activeElement === campo.current && e.preventDefault()}
     >
       <label>
         <Icone nome="busca" />
@@ -153,6 +162,8 @@ function CampoDeBusca({ consulta }: { consulta: Consulta }) {
           spellCheck={false}
           placeholder="Título, autor, editora ou ISBN"
           value={consulta.texto}
+          onFocus={() => setDigitando(true)}
+          onBlur={() => setDigitando(false)}
           onChange={(e) => mudar(e.target.value)}
         />
       </label>
@@ -169,6 +180,15 @@ function CampoDeBusca({ consulta }: { consulta: Consulta }) {
           <Icone nome="fechar" />
         </button>
       )}
+      <button
+        type="button"
+        className="botao-icone"
+        onClick={() => abrir(enderecoDosFiltros(consulta))}
+        aria-label={filtros ? `Filtros, ${filtros} ativos` : 'Filtros'}
+      >
+        <Icone nome="filtros" />
+        {filtros > 0 && <span className="contador">{filtros}</span>}
+      </button>
     </form>
   )
 }
@@ -199,24 +219,9 @@ function SemResultado({ consulta, temFiltros, vazia }: { consulta: Consulta; tem
 
 /** Desenha em lotes conforme a rolagem, para abrir rápido com milhares de livros. */
 function Lista({ endereco, livros }: { endereco: string; livros: Livro[] }) {
-  const [inicial] = useState(() => (veioDoVoltar() ? posicoes.get(endereco) : undefined))
-  const [limite, setLimite] = useState(inicial?.limite ?? LOTE)
+  const [limite, setLimite] = useState(() => limiteInicial(endereco) ?? LOTE)
   const fim = useRef<HTMLLIElement>(null)
-
-  useLayoutEffect(() => {
-    // Com chaves: navegadores novos devolvem uma promessa, que o React confundiria com a limpeza.
-    window.scrollTo(0, inicial?.altura ?? 0)
-  }, [inicial])
-
-  // Antes da próxima tela aparecer: a rolagem dela não pode ser guardada como se fosse desta.
-  useLayoutEffect(() => {
-    const guardar = () => posicoes.set(endereco, { altura: window.scrollY, limite })
-    addEventListener('scroll', guardar, { passive: true })
-    return () => {
-      removeEventListener('scroll', guardar)
-      guardarPosicoes()
-    }
-  }, [endereco, limite])
+  useRolagem(endereco, limite)
 
   useEffect(() => {
     if (!fim.current) return
