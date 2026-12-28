@@ -227,7 +227,7 @@ Chave de acesso, situação da sincronização, última atualização, operaçõ
 Escolhida pela pessoa entre três propostas: a "Noturno" com a estante da "Estante". Quer impressionar pela qualidade visual, com simplicidade e elegância.
 
 - **Cor:** fundo azul-noite e um único tema, escuro. A cor vem dos livros. Marfim marca a ação principal e a opção escolhida. Vermelho só para erro e para apagar. As cores ficam em variáveis no topo de `src/estilos.css`, e as das capas em `src/dominio/marcador.ts`.
-- **Fontes:** Bodoni Moda nos títulos e Instrument Sans no resto, com os arquivos no próprio projeto.
+- **Fontes:** Literata, em peso 500, nos títulos, nas citações e nos cartões, e Instrument Sans no resto, com os arquivos no próprio projeto. A Bodoni Moda saiu porque a pessoa achou o traço fino difícil de ler: não use fonte de alto contraste.
 - **Estante:** a tela inicial mostra os livros de pé, em prateleiras pelo campo `estante`, na ordem do vocabulário, escolhida com a pessoa. Livro sem estante fica na última, "Ainda sem estante". A largura da lombada acompanha as páginas. Busca, filtros ou "Ver em lista" trocam a estante por uma lista.
 - **Capas:** a capa é sempre a foto original da pessoa, na proporção da foto. Na tela do livro ele aparece em volume, com a lombada na cor predominante da foto. Sem foto, o aplicativo desenha uma capa com cores que se repetem para a mesma pessoa autora.
 - **Menu do topo:** o nome do aplicativo e os botões de situação acompanham a rolagem na tela inicial.
