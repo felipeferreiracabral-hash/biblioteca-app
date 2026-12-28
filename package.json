@@ -15,7 +15,6 @@
     "tipos": "tsc"
   },
   "devDependencies": {
-    "@fontsource-variable/bodoni-moda": "^6.0.0",
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
@@ -28,6 +27,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

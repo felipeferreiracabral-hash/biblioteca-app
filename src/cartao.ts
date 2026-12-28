@@ -13,7 +13,7 @@ export interface DadosDoCartao {
 const LARGURA = 1080
 const ALTURA = 1350
 const MARGEM = 96
-const TITULOS = '"Bodoni Moda"'
+const TITULOS = '"Literata"'
 const TEXTOS = '"Instrument Sans"'
 
 /** Quebra o texto em linhas que cabem na largura. Palavra maior que a linha é cortada. */
@@ -46,7 +46,7 @@ export async function desenharCartao({ texto, titulo, autores, cor, capa }: Dado
   const tela = document.createElement('canvas')
   const p = tela.getContext('2d')!
   const tudo = `“”${texto}${titulo}${autores}`
-  await Promise.all([document.fonts.load(`500 40px ${TITULOS}`, tudo), document.fonts.load(`400 40px ${TEXTOS}`, tudo)])
+  await Promise.all([document.fonts.load(`500 40px ${TITULOS}`, tudo), document.fonts.load(`500 40px ${TEXTOS}`, tudo)])
   let imagem: HTMLImageElement | undefined
   if (capa) {
     const nova = new Image()
@@ -63,7 +63,7 @@ export async function desenharCartao({ texto, titulo, autores, cor, capa }: Dado
   const larguraDoNome = util - (imagem ? larguraDaCapa + 48 : 0)
   p.font = `500 46px ${TITULOS}`
   const linhasDoTitulo = quebrar(titulo, larguraDoNome, (t) => p.measureText(t).width)
-  p.font = `400 34px ${TEXTOS}`
+  p.font = `500 34px ${TEXTOS}`
   const linhasDoAutor = quebrar(autores, larguraDoNome, (t) => p.measureText(t).width)
   const alturaDoNome = linhasDoTitulo.length * 56 + (linhasDoAutor.length ? 12 + linhasDoAutor.length * 44 : 0)
   const rodape = Math.max(alturaDaCapa, alturaDoNome)
@@ -107,7 +107,7 @@ export async function desenharCartao({ texto, titulo, autores, cor, capa }: Dado
     y += 56
   }
   y += 12
-  p.font = `400 34px ${TEXTOS}`
+  p.font = `500 34px ${TEXTOS}`
   for (const l of linhasDoAutor) {
     p.fillText(l, lado, y)
     y += 44
